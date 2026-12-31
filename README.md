@@ -39,7 +39,7 @@ Built-in upstream automatic updates remain disabled to avoid accidentally instal
 ## Contributors
 
 - **[bozrdang](https://github.com/bozrdang)** — project maintainer, feature direction, and device testing.
-- **[ChatGPT (OpenAI)](https://chatgpt.com/)** — AI-assisted firmware development, interface design, debugging, build verification, documentation, and release preparation.
+- **[ChatGPT (OpenAI)](https://chatgpt.com/)** ([Codex on GitHub](https://github.com/codex)) — AI-assisted firmware development, interface design, debugging, build verification, documentation, and release preparation.
 - **[wolfrage76 and Filaman Digital Swatches contributors](https://github.com/wolfrage76/Filaman-Digital-Swatches/graphs/contributors)** — original upstream project.
 
 ## License and attribution
