@@ -1,0 +1,12 @@
+{
+  "domain": "waveshare_swatches",
+  "name": "Waveshare Digital Swatches",
+  "version": "1.0.0",
+  "config_flow": true,
+  "documentation": "https://github.com/wolfrage76/Filaman-Digital-Swatches",
+  "codeowners": [],
+  "iot_class": "local_polling",
+  "integration_type": "device",
+  "requirements": [],
+  "zeroconf": ["_swatches._tcp.local."]
+}

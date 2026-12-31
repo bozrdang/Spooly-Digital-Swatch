@@ -1,0 +1,11 @@
+# 0.24.1-ha.15: Scrolling performance
+
+Same board and direct Spooly/HA discovery features as ha.14. Use the separately supplied application binary for OTA at the panel's /update page. No Home Assistant integration update or configuration change is required.
+
+- Scrollable settings, printer and Wi-Fi lists, and alerts now use opaque solid viewports and a simple narrow scrollbar. The timezone dropdown gets a lightweight scrollbar too. Inset cards retain the rounded outer border while unnecessary child corner clipping is removed. Default button shadows and transition-only styles are removed from the menus/pickers while retaining immediate pressed feedback.
+- Native momentum is retained, with quicker decay and no bounce animation on lists. A detected drag uses a 45 ms re-press cooldown instead of 240 ms; normal taps and explicit page-transition cooldowns retain their prior safeguards.
+- Covered dashboard rendering is deferred while a full-screen overlay is open. While a scroll is active and for 120 ms afterward, new routine Spooly/HA polls and completed routine printer-list/snapshot application are deferred, and RGB recovery is held. In-flight requests, assignment writes and reads, disconnect handling, Home Assistant display control, and OTA handling remain operational. The next quiet interval resumes routine work.
+- Log entries beginning 'Scroll:' report the measured LVGL draw-frame count, mean draw time and maximum draw time for each reporting interval. They measure software rendering, not physical panel refresh.
+- The LCD pixel clock, scanout strategy, flush pacing, draw buffer size, touch page-transition guard, and Spooly TLS behavior were not changed.
+
+Verification: PlatformIO waveshare-s3-lcd7 build succeeded. ESP32-S3 image checksum and hash verified. A native LVGL test of 36 synthetic scroll positions evaluated render cost, checked swiping without clicking, momentum settling, bottom bounds, and tapping the last control. The host workload was faster with the optimized styles; timing varies and does not predict hardware frame rate. Native adaptive 1–9-slot, assignment/storage, keyboard and backlight regression tests passed. No physical panel was available to measure actual smoothness. Test repeated swipes on Display settings, System, and Monitor Printer, and check the panel log for Scroll diagnostics if needed.

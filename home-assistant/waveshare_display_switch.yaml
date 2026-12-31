@@ -1,0 +1,15 @@
+# Add as a package or merge the switch item into your existing switch: section.
+# Use your panel's reserved IP address. Do not expose the panel port to the internet.
+switch:
+  - platform: rest
+    name: Waveshare Display
+    resource: http://192.0.2.10/api/display
+    method: post
+    headers:
+      Content-Type: application/json
+    body_on: '{"on":true}'
+    body_off: '{"on":false}'
+    is_on_template: "{{ value_json.on }}"
+    # If the panel's OTA/console password is enabled, uncomment both:
+    # username: admin
+    # password: !secret waveshare_display_password

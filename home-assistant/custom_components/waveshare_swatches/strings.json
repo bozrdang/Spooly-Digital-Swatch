@@ -1,0 +1,38 @@
+{
+  "config": {
+    "flow_title": "{name}",
+    "step": {
+      "user": {
+        "title": "Connect Waveshare",
+        "description": "Enter the panel IP or hostname. Use the panel web console password if configured.",
+        "data": {
+          "host": "Host",
+          "password": "Panel password (optional)"
+        }
+      },
+      "confirm": {
+        "title": "Waveshare Digital Swatches discovered",
+        "description": "Add the discovered display. Enter its web console password only if one is set.",
+        "data": {
+          "password": "Panel password (optional)"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Update panel password",
+        "description": "Enter the current web console password.",
+        "data": {
+          "password": "Panel password (optional)"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Unable to connect to the panel",
+      "invalid_auth": "Invalid or missing panel password"
+    },
+    "abort": {
+      "already_configured": "This display is already configured",
+      "invalid_device": "The discovered identity did not match the panel",
+      "reauth_successful": "Password updated"
+    }
+  }
+}

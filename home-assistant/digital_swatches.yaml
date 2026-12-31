@@ -1,0 +1,114 @@
+# Home Assistant package: Digital Swatches data, using the existing Spooly integration.
+# The attribute is a compact JSON snapshot; the sensor state is just a short version marker.
+template:
+  - sensor:
+      - name: Digital Swatches Snapshot
+        unique_id: digital_swatches_snapshot
+        state: "{{ 'ready' if integration_entities('spooly') | length else 'waiting' }}"
+        attributes:
+          snapshot: >-
+            {%- set rediscover = now() -%}
+            {%- set ids = integration_entities('spooly') | sort | list -%}
+            {%- set inv = namespace(items=[]) -%}
+            {%- for e in ids if e.startswith('sensor.') and e.endswith('_remaining_weight') -%}
+              {%- set a = states[e].attributes -%}
+              {%- set n = e.split('.')[1].split('_')[0] | int(-1) -%}
+              {%- if n >= 0 and a.get('spool_size_grams') is not none -%}
+                {%- set low = 'binary_sensor.' ~ e[7:-17] ~ '_low' -%}
+                {%- set inv.items = inv.items + [{
+                  'number': n, 'grams': states(e) | float(none),
+                  'percent': a.get('fill_percent') | float(none),
+                  'manufacturer': a.get('manufacturer', ''), 'material': a.get('material', ''),
+                  'color': a.get('color', ''), 'color_name': a.get('color_name', ''),
+                  'finish': a.get('finish', ''), 'low': states(low) == 'on',
+                  'level': state_attr(low, 'level') or 'low'}] -%}
+              {%- endif -%}
+            {%- endfor -%}
+            {%- set res = namespace(printers=[]) -%}
+            {%- for pe in ids if pe.startswith('sensor.') and pe.endswith('_state') -%}
+              {%- set pa = states[pe].attributes -%}
+              {%- if 'online' in pa.get('options', []) and 'offline' in pa.get('options', []) -%}
+                {%- set prefix = pe[:-6] -%}
+                {%- set pn = pa.get('friendly_name', prefix[7:]) -%}
+                {%- set pn = pn[:-6] if pn.endswith(' State') else pn -%}
+                {%- set online = states(pe) == 'online' -%}
+                {%- set printing = online and pa.get('printing', false) -%}
+                {%- set printer_state = ('printing' if printing else 'idle') if online else ('offline' if states(pe) == 'offline' else 'unknown') -%}
+                {%- set active_id = state_attr(prefix ~ '_active_spool', 'spool_id') -%}
+                {%- set active_n = state_attr(prefix ~ '_active_spool', 'number') | int(-1) -%}
+                {%- set slots = namespace(items=[], groups=[]) -%}
+                {%- for se in ids if se.startswith(prefix ~ '_') and state_attr(se, 'slot_id') is not none -%}
+                  {%- set suffix = se[(prefix | length) + 1:] -%}
+                  {%- set parts = suffix.split('_') -%}
+                  {%- set ext = suffix == 'ext' -%}
+                  {%- set g = parts[0] | int(-1) if parts | length == 2 else -1 -%}
+                  {%- set pos = parts[1] | int(-1) if parts | length == 2 else -1 -%}
+                  {%- if ext or (g >= 0 and pos > 0 and pos <= 64) -%}
+                    {%- set a = states[se].attributes -%}
+                    {%- set n = a.get('number') | int(-1) -%}
+                    {%- set matches = inv.items | selectattr('number', 'eq', n) | list -%}
+                    {%- set sp = matches[0] if matches | length == 1 else {} -%}
+                    {%- set available = states(se) != 'unavailable' -%}
+                    {%- set assigned = available and (a.get('spool_id') or n >= 0) and states(se) != 'unknown' -%}
+                    {%- set active = printing and assigned and ((active_id and active_id == a.get('spool_id')) or (active_n >= 0 and active_n == n)) -%}
+                    {%- set label = 'EXT' if ext else g ~ '-' ~ pos -%}
+                    {%- set color = a.get('color') or sp.get('color') or '#202020' -%}
+                    {%- set colors = color.replace(';', ',').split(',') if color is string else color -%}
+                    {%- set color = colors[0] if colors | length else '#202020' -%}
+                    {%- set percent = sp.get('percent') if assigned else none -%}
+                    {%- set grams = sp.get('grams') if assigned else none -%}
+                    {%- set item = {'g': g, 'pos': pos, 'ext': ext, 'label': label,
+                      'empty': available and not assigned, 'active': true if active else false,
+                      'color': color if assigned else '#202020',
+                      'colors': colors if assigned else [], 'color_style': 'gradient' if assigned and colors | length > 1 else '',
+                      'material': (a.get('material') or sp.get('material', '')) if assigned else ('Unavailable' if not available else ''),
+                      'manufacturer': sp.get('manufacturer', '') if assigned else '',
+                      'color_name': (sp.get('color_name') or states(se)) if assigned else ('No data' if not available else ''),
+                      'finish': sp.get('finish', '') if assigned else '',
+                      'remaining_grams': grams, 'remaining_percent': percent,
+                      'remaining_source': 'spooly' if assigned and (grams is not none or percent is not none) else '',
+                      'low': assigned and sp.get('low', false), 'level': sp.get('level', 'low')} -%}
+                    {%- set slots.items = slots.items + [item] -%}
+                    {%- if not ext and g not in slots.groups -%}
+                      {%- set slots.groups = slots.groups + [g] -%}
+                    {%- endif -%}
+                  {%- endif -%}
+                {%- endfor -%}
+                {%- set layout = namespace(units=[], page=0, alerts=[]) -%}
+                {%- for g in slots.groups | sort -%}
+                  {%- set members = slots.items | selectattr('g', 'eq', g) | rejectattr('ext') | sort(attribute='pos') | list -%}
+                  {%- set max_pos = members[-1].pos -%}
+                  {%- set te = prefix ~ '_ams_' ~ g ~ '_temperature' -%}
+                  {%- set temp = states(te) | float(none) -%}
+                  {%- set temp = (temp - 32) * 5 / 9 if temp is not none and state_attr(te, 'unit_of_measurement') == '°F' else temp -%}
+                  {%- set temp = temp | round(1) if temp is not none else none -%}
+                  {%- set humidity = states(prefix ~ '_ams_' ~ g ~ '_humidity') | float(none) -%}
+                  {%- for start in range(1, max_pos + 1, 4) if layout.page < 4 -%}
+                    {%- set cells = namespace(items=[]) -%}
+                    {%- for pos in range(start, [start+4, max_pos+1] | min) -%}
+                      {%- set match = members | selectattr('pos', 'eq', pos) | list -%}
+                      {%- set cell = match[0] if match else {'label':g ~ '-' ~ pos, 'empty':false, 'active':false, 'material':'No data', 'color_name':'No slot entity'} -%}
+                      {%- set cells.items = cells.items + [dict(cell, slot=pos-start)] -%}
+                    {%- endfor -%}
+                    {%- set group_label = 'AMS ' ~ g if max_pos <= 4 and g < 33 else g ~ '-' ~ start ~ '/' ~ ([start+3, max_pos] | min) -%}
+                    {%- set layout.units = layout.units + [{'ams_id':layout.page,'kind':'ams2pro','label':group_label,
+                      'temperature':temp,'humidity':humidity,'slots':cells.items}] -%}
+                    {%- set layout.page = layout.page + 1 -%}
+                  {%- endfor -%}
+                {%- endfor -%}
+                {%- for ext in slots.items | selectattr('ext') -%}
+                  {%- set layout.units = layout.units + [{'ams_id':254,'kind':'external','label':'EXT','slots':[dict(ext,slot=0)]}] -%}
+                {%- endfor -%}
+                {%- for s in slots.items if s.low -%}
+                  {%- set layout.alerts = layout.alerts + [{'id':prefix ~ '_' ~ s.label,'severity':'danger' if s.level == 'critical' else 'warn',
+                    'title':'Low filament: ' ~ s.label,'detail':s.color_name ~ (' (' ~ s.remaining_grams | round(0) ~ 'g)' if s.remaining_grams is not none else ''),'source':'spooly'}] -%}
+                {%- endfor -%}
+                {%- set minutes = states(prefix ~ '_time_remaining') | float(none) if printing else none -%}
+                {%- set res.printers = res.printers + [{'key':prefix,'name':pn,'connected':online,'state':printer_state,
+                  'job':{'progress':states(prefix ~ '_progress') | int(none) if printing else none,
+                         'layer':states(prefix ~ '_layer') | int(none) if printing else none,
+                         'remaining_seconds':(minutes*60) | int if minutes is not none and minutes >= 0 else none},
+                  'ams':layout.units,'alerts':layout.alerts}] -%}
+              {%- endif -%}
+            {%- endfor -%}
+            {{ {'schema_version':3,'source':'spooly-ha','printers':res.printers} | to_json }}
