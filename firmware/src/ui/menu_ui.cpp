@@ -22,6 +22,7 @@
 #include "ui.h"
 #include "hardware/panel.h"
 #include "hardware/white_balance.h"
+#include "services/nfc_reader.h"
 #include "wifi_setup.h"
 
 // Built once and hidden, like the WiFi overlay. Page buttons and form fields
@@ -1560,6 +1561,19 @@ void showDevice() {
   addCardHeader(secCard,"Security","Protects the web console and wireless OTA flashing.");
   addField(secCard,"Admin / OTA password","",true);
   makeAction(col,"Save & reboot",true,onSave,nullptr);
+#if defined(BOARD_WAVESHARE_S3_LCD7B)
+  col=menuPages.addPage();
+  auto *nfcCard=makeCard(col);
+  addCardHeader(nfcCard,"NFC reader (UART2)","Optional PN532 in HSU mode. Requires Spooly Direct.");
+  auto *nfcToggle=makeToggleAction(nfcCard,config().nfcEnabled,[](lv_event_t *e){
+    const bool enabled=!config().nfcEnabled;
+    config().setNfcEnabled(enabled);
+    refreshToggleVisual(lv_event_get_target(e),enabled);
+    setStatus(enabled?"NFC enabled. Tap a printer slot to scan.":"NFC disabled.",COL_MENU_MUTED);
+  });
+  lv_label_set_text(lv_obj_get_child(nfcToggle,0),"Enable NFC scanning");
+  addCardHeader(nfcCard,"Reader status",nfc_reader::status());
+#endif
   menuPages.finish();
 }
 

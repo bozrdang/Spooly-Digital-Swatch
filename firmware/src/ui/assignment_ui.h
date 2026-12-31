@@ -9,3 +9,6 @@ bool assignment_ui_visible();
 void assignment_ui_inventory_result(const FmResult &result,JsonDocument &inventory);
 void assignment_ui_locations_result(const FmResult &result,JsonDocument &locations);
 void assignment_ui_write_result(const FmResult &result);
+
+void assignment_ui_loop();
+void assignment_ui_tag_result(uint32_t token,const FmResult &result,JsonDocument &spool);

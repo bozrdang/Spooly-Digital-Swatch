@@ -137,6 +137,7 @@ void AppConfig::load() {
   if (!displayTimezone.length()) {
     displayTimezone = DISPLAY_TIMEZONE;
   }
+  nfcEnabled = p.getBool("nfcEnabled", false);
   autoCheckUpdates = p.getBool("spAutoOta", true);
   betaUpdates = false;
 #if __has_include("secrets.h")
@@ -194,6 +195,7 @@ void AppConfig::save() const {
   p.putInt("idleSec", idleReturnSec);
   p.putBool("flip", displayFlipped);
   p.putString("tz", displayTimezone);
+  p.putBool("nfcEnabled", nfcEnabled);
   p.putBool("spAutoOta", autoCheckUpdates);
   p.putBool("beta", betaUpdates);
   p.end();
@@ -317,6 +319,12 @@ void AppConfig::setFilamanBaseUrl(const String &url) {
   p.begin(kNs, /*readOnly=*/false);
   p.putString("haUrl", filamanBaseUrl);
   p.end();
+}
+
+void AppConfig::setNfcEnabled(bool enabled) {
+  if(nfcEnabled==enabled)return;
+  nfcEnabled=enabled;
+  Preferences p; p.begin(kNs,false); p.putBool("nfcEnabled",enabled); p.end();
 }
 
 void AppConfig::setAutoCheckUpdates(bool enabled) {

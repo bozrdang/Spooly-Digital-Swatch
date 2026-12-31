@@ -683,9 +683,11 @@ int printerIdForHost(const PrinterOption *printers, int count) {
   return 0;
 }
 
-enum class FetchKind : uint8_t { None = 0, List = 1, Snapshot = 2, Inventory = 3, Assignment = 4, Locations = 5 };
+enum class FetchKind : uint8_t { None = 0, List = 1, Snapshot = 2, Inventory = 3, Assignment = 4, Locations = 5, Tag = 6 };
 FetchKind queuedAssignment=FetchKind::None;  // UI-loop only, dispatched after pending poll
 SpoolyAssignment assignmentRequest;
+String tagRequest;
+uint32_t tagToken=0;
 FmResult assignmentResult;
 PsramDoc assignmentInventory;
 
@@ -835,6 +837,10 @@ void applyReadyFetch() {
   } else if (kind == FetchKind::Locations) {
     assignment_ui_locations_result(assignmentResult,assignmentInventory);
     assignmentInventory.clear();
+  } else if (kind == FetchKind::Tag) {
+    assignment_ui_tag_result(tagToken,assignmentResult,assignmentInventory);
+    assignmentInventory.clear();
+    tagRequest="";
   } else if (kind == FetchKind::Assignment) {
     lastSnapshotMs=0;
     assignment_ui_write_result(assignmentResult);
@@ -850,13 +856,16 @@ void filamanFetchBody() {
   const FetchKind kind = requested;
   const int printer = requestedPrinter;
   const String activeId = requestedActiveId;
-  if(kind==FetchKind::Inventory || kind==FetchKind::Assignment || kind==FetchKind::Locations) {
+  if(kind==FetchKind::Inventory || kind==FetchKind::Assignment || kind==FetchKind::Locations || kind==FetchKind::Tag) {
     if(kind==FetchKind::Inventory) {
       assignmentInventory.clear();
       assignmentResult=filaman.assignmentInventory(assignmentInventory);
     } else if(kind==FetchKind::Locations) {
       assignmentInventory.clear();
       assignmentResult=filaman.assignmentLocations(assignmentInventory);
+    } else if(kind==FetchKind::Tag) {
+      assignmentInventory.clear();
+      assignmentResult=filaman.assignmentTag(tagRequest,assignmentInventory);
     } else assignmentResult=filaman.changeAssignment(assignmentRequest);
     readyKind.store(static_cast<uint8_t>(kind),std::memory_order_release);
   } else if (kind == FetchKind::List) {
@@ -919,7 +928,7 @@ bool startFetch(FetchKind kind) {
   } else if (kind == FetchKind::List) {
     const int pinned = config().filamanPrinterId;
     requestedActiveId = pinned > 0 ? String(pinned) : (activePrinterId > 0 ? String(activePrinterId) : "");
-  } else if(kind!=FetchKind::Inventory && kind!=FetchKind::Assignment && kind!=FetchKind::Locations) {
+  } else if(kind!=FetchKind::Inventory && kind!=FetchKind::Assignment && kind!=FetchKind::Locations && kind!=FetchKind::Tag) {
     return false;
   }
   requested = kind;
@@ -1016,6 +1025,7 @@ void display_poll_loop(bool deferBackground) {
         FmResult failed; failed.error="Spooly not connected";
         if(kind==FetchKind::Inventory) assignment_ui_inventory_result(failed,assignmentInventory);
         else if(kind==FetchKind::Locations) assignment_ui_locations_result(failed,assignmentInventory);
+        else if(kind==FetchKind::Tag){assignment_ui_tag_result(tagToken,failed,assignmentInventory);tagRequest="";}
         else assignment_ui_write_result(failed);
       } else if(startFetch(kind)) queuedAssignment=FetchKind::None;
     }
@@ -1075,7 +1085,7 @@ bool display_poll_assignment_inventory() {
   if(!config().spoolyDirect || !display_poll_active() || !fetchTask ||
      WiFi.status()!=WL_CONNECTED || queuedAssignment!=FetchKind::None ||
      (workerBusy.load(std::memory_order_acquire) &&
-      (requested==FetchKind::Inventory || requested==FetchKind::Assignment || requested==FetchKind::Locations))) return false;
+      (requested==FetchKind::Inventory || requested==FetchKind::Assignment || requested==FetchKind::Locations || requested==FetchKind::Tag))) return false;
   queuedAssignment=FetchKind::Inventory;
   return true;
 }
@@ -1084,7 +1094,7 @@ bool display_poll_assignment_write(const SpoolyAssignment &change) {
   if(!config().spoolyDirect || !display_poll_active() || !fetchTask ||
      WiFi.status()!=WL_CONNECTED || queuedAssignment!=FetchKind::None ||
      (workerBusy.load(std::memory_order_acquire) &&
-      (requested==FetchKind::Inventory || requested==FetchKind::Assignment || requested==FetchKind::Locations) &&
+      (requested==FetchKind::Inventory || requested==FetchKind::Assignment || requested==FetchKind::Locations || requested==FetchKind::Tag) &&
       readyKind.load(std::memory_order_acquire)==0)) return false;
   assignmentRequest=change;
   queuedAssignment=FetchKind::Assignment;
@@ -1095,8 +1105,18 @@ bool display_poll_assignment_locations() {
   if(!config().spoolyDirect || !display_poll_active() || !fetchTask ||
      WiFi.status()!=WL_CONNECTED || queuedAssignment!=FetchKind::None ||
      (workerBusy.load(std::memory_order_acquire) &&
-      (requested==FetchKind::Inventory || requested==FetchKind::Assignment || requested==FetchKind::Locations)
+      (requested==FetchKind::Inventory || requested==FetchKind::Assignment || requested==FetchKind::Locations || requested==FetchKind::Tag)
       && readyKind.load(std::memory_order_acquire)==0)) return false;
   queuedAssignment=FetchKind::Locations;
   return true;
+}
+
+bool display_poll_assignment_tag(const String &uid,uint32_t token) {
+  if(!config().spoolyDirect || !config().nfcEnabled || !display_poll_active() || !fetchTask ||
+     readyKind.load(std::memory_order_acquire)==static_cast<uint8_t>(FetchKind::Tag) ||
+     WiFi.status()!=WL_CONNECTED || queuedAssignment!=FetchKind::None ||
+     (workerBusy.load(std::memory_order_acquire) &&
+      (requested==FetchKind::Inventory || requested==FetchKind::Assignment ||
+       requested==FetchKind::Locations || requested==FetchKind::Tag)))return false;
+  tagRequest=uid;tagToken=token;queuedAssignment=FetchKind::Tag;return true;
 }

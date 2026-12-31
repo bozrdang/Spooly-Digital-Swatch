@@ -23,6 +23,7 @@ class FilamanClient {
   FmResult listBambuddyPrinters(PrinterOption *out, int maxOut, int &countOut,
                                 String &preferredActiveId);
   FmResult assignmentInventory(JsonDocument &out);
+  FmResult assignmentTag(const String &uid,JsonDocument &out);
   FmResult assignmentLocations(JsonDocument &out);
   FmResult changeAssignment(const SpoolyAssignment &change);
   FmResult fetchDisplaySnapshot(int printerId, bool refresh, JsonDocument &docOut);

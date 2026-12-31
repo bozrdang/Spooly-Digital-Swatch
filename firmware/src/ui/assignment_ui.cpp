@@ -7,6 +7,7 @@
 #include "spooly_logo.h"
 #include "ui.h"
 #include "spooly_assignment_checks.h"
+#include "services/nfc_reader.h"
 
 namespace {
 using namespace ui_palette;
@@ -22,11 +23,16 @@ constexpr int SPOOL_ROWS=5;
 constexpr int STORAGE_ROWS=5;
 constexpr int SPOOL_TEXT_X=COMPACT_PICKER?54:63;
 constexpr int SPOOL_TITLE_X=SPOOL_TEXT_X+53;
-enum class Action : intptr_t { Back, Prev, Next, Clear, SearchDone, Cancel, Confirm, Reload, StorageBack, StoragePrev, StorageNext, StorageReload, UnassignOnly, NoPlace };
+enum class Action : intptr_t { Back, Prev, Next, Clear, SearchDone, Cancel, Confirm, Reload, StorageBack, StoragePrev, StorageNext, StorageReload, UnassignOnly, NoPlace, Scan, ScanRetry };
 lv_obj_t *root=nullptr, *heading=nullptr, *summary=nullptr, *status=nullptr;
 lv_obj_t *search=nullptr, *keyboard=nullptr, *done=nullptr, *prev=nullptr, *next=nullptr;
 lv_obj_t *clearButton=nullptr, *reload=nullptr, *back=nullptr, *pageLabel=nullptr;
 lv_obj_t *dialog=nullptr, *modalShield=nullptr;
+lv_obj_t *scanButton=nullptr,*scanPrompt=nullptr,*scanRetry=nullptr;
+bool scanDialog=false,waitingTag=false,scanFinished=false;
+uint32_t scanToken=0;
+pn532::ScanState lastScanState=pn532::ScanState::Idle;
+String scanDetail;
 lv_obj_t *storagePanel=nullptr,*storageHeading=nullptr,*storageSummary=nullptr,*storageStatus=nullptr;
 lv_obj_t *storageBack=nullptr,*storagePrev=nullptr,*storageNext=nullptr,*storagePageLabel=nullptr;
 lv_obj_t *storageReload=nullptr,*unassignOnly=nullptr,*noPlace=nullptr;
@@ -137,8 +143,11 @@ bool includesQuery(JsonVariantConst s,const String &query) {
   }
   return true;
 }
+bool nfcAvailable(){return COMPACT_PICKER&&config().nfcEnabled&&config().spoolyDirect;}
 void closeScreen() {
   if(waitingWrite || !root) return;
+  if(scanDialog)nfc_reader::cancel();
+  scanDialog=false;waitingTag=false;scanPrompt=nullptr;scanRetry=nullptr;scanDetail="";
   auto* old=root;
   root=nullptr; dialog=nullptr; modalShield=nullptr; storagePanel=nullptr;
   waitingInventory=false; hasData=false; waitingLocations=false; hasLocations=false;
@@ -216,7 +225,18 @@ void render() {
   hide(prev,!showList); hide(next,!showList); hide(pageLabel,!showList);
   hide(clearButton,editing||waitingInventory||waitingWrite||dialog||uncertain||!target.spoolId.length()||!target.slotId.length());
   hide(reload,hasData||waitingInventory||waitingWrite||editing||dialog||uncertain||!target.slotId.length());
-  hide(search,dialog||waitingWrite||uncertain);
+  const bool chooseMethod=nfcAvailable()&&!hasData;
+  if(chooseMethod) {
+    // A clear two-button landing page avoids a disabled empty search field
+    // and makes either path easy to hit without loading the entire inventory.
+    rect(scanButton,width/2-248,height/2-58,236,64);
+    rect(reload,width/2+12,height/2-58,236,64);
+  } else {
+    rect(scanButton,width-248,94,108,42);
+    rect(reload,width-132,footerY,116,43);
+  }
+  hide(scanButton,!nfcAvailable()||editing||waitingInventory||waitingWrite||dialog||uncertain||!target.slotId.length());
+  hide(search,chooseMethod||dialog||waitingWrite||uncertain);
   disable(search,!hasData||waitingInventory||waitingWrite);
   disable(back,waitingWrite);
   disable(prev,page==0); disable(next,(page+1)*SPOOL_ROWS>=matches);
@@ -232,6 +252,7 @@ void requestInventory() {
     message("Slot Autopilot is not enabled or this slot cannot be assigned.",COL_WARN);
     render(); return;
   }
+  lv_label_set_text(lv_obj_get_child(reload,0),"Reload");
   waitingInventory=display_poll_assignment_inventory();
   message(waitingInventory?"Loading your Spooly inventory...":"Spooly not ready. Try Reload.",waitingInventory?COL_MENU_MUTED:COL_WARN);
   render();
@@ -264,6 +285,8 @@ void outsideDialogEvent(lv_event_t *e) {
   lv_anim_start(&a);
 }
 void removeDialog() {
+  if(scanDialog)nfc_reader::cancel();
+  scanDialog=false;waitingTag=false;scanFinished=false;scanPrompt=nullptr;scanRetry=nullptr;
   if(dialog) lv_anim_del(dialog,dialogPulseFrame);
   auto* old=modalShield;
   dialog=nullptr; modalShield=nullptr;
@@ -273,8 +296,10 @@ void removeDialog() {
   }
 }
 void discardDialog() {
+  bool wasScan=scanDialog;
   removeDialog();
   render();
+  if(wasScan&&!hasData)message("Scan NFC or browse your spools.");
 }
 void showConfirmation(bool conflict) {
   removeDialog();
@@ -304,6 +329,8 @@ void showConfirmation(bool conflict) {
   else text="Remove the link from "+target.printerName+" / Slot "+bay+"? The spool remains in your Spooly inventory.";
   label(dialog,text.c_str(),&lv_font_montserrat_18,COL_MENU_MUTED,20,65,w-40,LV_LABEL_LONG_WRAP);
   label(dialog,selectedName.c_str(),&lv_font_montserrat_22,COL_TEXT,20,storing?126:145,w-40);
+  if(!storing&&pending.spoolId.length()&&scanDetail.length())
+    label(dialog,scanDetail.c_str(),&lv_font_montserrat_16,COL_MENU_MUTED,20,176,w-40);
   if(storing) {
     String destination=locationName;
     if(pending.storagePlace>0) destination+=String(" / Place ")+pending.storagePlace;
@@ -314,6 +341,46 @@ void showConfirmation(bool conflict) {
          conflict?COL_MENU_SELECTED:COL_ACTIVE_CARD);
   render();
   message("",COL_MENU_MUTED);
+}
+void scanMessage(const String &messageText,uint32_t color=COL_MENU_MUTED) {
+  if(!scanPrompt)return;
+  lv_label_set_text(scanPrompt,messageText.c_str());
+  lv_obj_set_style_text_color(scanPrompt,lv_color_hex(color),0);
+}
+void scanError(const String &reason) {
+  scanFinished=true;waitingTag=false;
+  scanMessage(reason,COL_WARN);
+  hide(scanRetry,false);
+}
+void beginScan() {
+  ++scanToken;if(!scanToken)++scanToken;
+  scanFinished=false;waitingTag=false;lastScanState=pn532::ScanState::Idle;
+  hide(scanRetry,true);
+  scanMessage("Connecting to PN532...");
+  if(!nfc_reader::start())scanError("NFC reader is disabled or unavailable.");
+}
+void showScan() {
+  if(!nfcAvailable()||!target.slotId.length()||storagePanel||waitingInventory||waitingWrite||editing||uncertain)return;
+  removeDialog();
+  scanDetail="";
+  modalShield=lv_obj_create(root);
+  lv_obj_remove_style_all(modalShield);rect(modalShield,0,0,width,height);
+  lv_obj_clear_flag(modalShield,LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_add_flag(modalShield,LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_add_event_cb(modalShield,outsideDialogEvent,LV_EVENT_CLICKED,nullptr);
+  dialog=lv_obj_create(modalShield);
+  lv_obj_add_flag(dialog,LV_OBJ_FLAG_CLICKABLE);
+  surface(dialog,COL_MENU_SURFACE,COL_MENU_BORDER,14);
+  const int w=width-88,h=272;
+  rect(dialog,44,(height-h)/2,w,h);
+  label(dialog,"Scan filament spool",&lv_font_montserrat_22,COL_ORANGE,20,18,w-40);
+  label(dialog,(target.printerName+"  /  Slot "+bay).c_str(),&lv_font_montserrat_18,COL_TEXT,20,61,w-40);
+  scanPrompt=label(dialog,"",&lv_font_montserrat_18,COL_MENU_MUTED,20,107,w-40,LV_LABEL_LONG_WRAP);
+  button(dialog,"Cancel",20,h-64,132,46,Action::Cancel);
+  scanRetry=button(dialog,"Scan again",w-216,h-64,196,46,Action::ScanRetry,COL_ACTIVE_CARD);
+  scanDialog=true;
+  beginScan();
+  render();message("");
 }
 void submit() {
   if(waitingWrite) return;
@@ -330,7 +397,8 @@ void actionEvent(lv_event_t *e) {
   if(!root) return;
   auto a=static_cast<Action>(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)));
   if(waitingWrite) return;
-  if(dialog && a!=Action::Confirm && a!=Action::Cancel) return;
+  if(dialog && a!=Action::Confirm && a!=Action::Cancel && !(scanDialog&&a==Action::ScanRetry)) return;
+  if(scanDialog&&a==Action::Confirm)return;
   switch(a) {
     case Action::Back: closeScreen(); break;
     case Action::Prev: if(page>0) {--page;render();} break;
@@ -340,6 +408,8 @@ void actionEvent(lv_event_t *e) {
     case Action::Clear: openStorage(); break;
     case Action::Confirm: submit(); break;
     case Action::Reload: requestInventory(); break;
+    case Action::Scan: showScan(); break;
+    case Action::ScanRetry: if(scanDialog&&scanFinished&&!waitingTag)beginScan(); break;
     case Action::StorageBack:
       if(uncertain || (slotAlreadyCleared&&!choosingPlaces)) closeScreen();
       else if(choosingPlaces) {choosingPlaces=false;storagePage=0;renderStorage();}
@@ -366,6 +436,7 @@ void rowEvent(lv_event_t *e) {
   String id=str(item["id"]);
   if(!id.length()) return;
   if(id==target.spoolId) {message("This spool is already assigned.",COL_MENU_MUTED); return;}
+  scanDetail="";
   selectedName=spoolName(item);
   pending={target,id,false};
   showConfirmation();
@@ -521,6 +592,7 @@ void assignment_ui_open(const String &printerName,const String &visibleLabel,con
   target={slot.spoolySlotId,slot.spoolySpoolId,printerName,slot.spoolyRawSlot};
   bay=visibleLabel; current=slot.empty?String("Not assigned"):slot.colorName+"  |  "+slot.material;
   page=0; editing=false; uncertain=false; waitingInventory=false; waitingWrite=false; hasData=false;
+  scanDetail="";scanDialog=false;waitingTag=false;scanFinished=false;
   inventory.clear(); locations.clear(); pending={}; dialog=nullptr;modalShield=nullptr;storagePanel=nullptr;slotAlreadyCleared=false;
   auto* screen=lv_scr_act();
   width=lv_obj_get_width(screen); height=lv_obj_get_height(screen);
@@ -542,6 +614,7 @@ void assignment_ui_open(const String &printerName,const String &visibleLabel,con
   lv_textarea_set_placeholder_text(search,"Search color, material, brand or #");
   lv_obj_add_event_cb(search,searchEvent,LV_EVENT_CLICKED,nullptr);
   lv_obj_add_event_cb(search,searchEvent,LV_EVENT_VALUE_CHANGED,nullptr);
+  scanButton=button(root,"Scan NFC",width-248,94,108,42,Action::Scan,COL_ACTIVE_CARD);
   done=button(root,"Done",width-248,94,100,42,Action::SearchDone);
   listY=COMPACT_PICKER?142:145; footerY=height-54;
   const int statusY=footerY-(COMPACT_PICKER?23:27);
@@ -585,13 +658,46 @@ void assignment_ui_open(const String &printerName,const String &visibleLabel,con
   next=button(root,"Next",width-142,footerY,126,43,Action::Next);
   pageLabel=label(root,"",&lv_font_montserrat_16,COL_MENU_MUTED,150,footerY+12,width-300);
   lv_obj_set_style_text_align(pageLabel,LV_TEXT_ALIGN_CENTER,0);
-  reload=button(root,"Reload",width-132,footerY,116,43,Action::Reload);
+  reload=button(root,nfcAvailable()?"Browse spools":"Reload",width-186,footerY,170,43,Action::Reload);
   keyboard=lv_keyboard_create(root); lv_obj_set_align(keyboard,LV_ALIGN_TOP_LEFT); rect(keyboard,12,150,width-24,height-162); styleSpoolyKeyboard(keyboard);
   lv_keyboard_set_textarea(keyboard,search);
   lv_obj_add_event_cb(keyboard,keyboardEvent,LV_EVENT_READY,nullptr);
   lv_obj_add_event_cb(keyboard,keyboardEvent,LV_EVENT_CANCEL,nullptr);
   hide(keyboard,true); hide(done,true);
-  requestInventory();
+  if(nfcAvailable()&&target.slotId.length()){render();message("Scan NFC or browse your spools.");}
+  else requestInventory();
+}
+
+void assignment_ui_loop(){
+  if(!root||!scanDialog||waitingTag||scanFinished)return;
+  nfc_reader::poll();
+  const auto state=nfc_reader::state();
+  if(state==lastScanState)return;
+  lastScanState=state;
+  if(state==pn532::ScanState::Waiting)scanMessage("Hold a Spooly NFC tag near the reader. Waiting up to 30 seconds.");
+  else if(state==pn532::ScanState::Found){
+    String uid=nfc_reader::uid();nfc_reader::cancel();
+    if(display_poll_assignment_tag(uid,scanToken)){waitingTag=true;scanMessage("Tag read. Looking up the spool in Spooly...");}
+    else scanError("Spooly is busy or disconnected. Try scanning again.");
+  }else if(state==pn532::ScanState::TimedOut)scanError("No tag detected. Move the tag closer and scan again.");
+  else if(state==pn532::ScanState::Failed)scanError("PN532 not responding. Check UART2 wiring and HSU switch settings.");
+  else if(state==pn532::ScanState::Idle)scanError("Scan stopped. Check your NFC settings.");
+}
+
+void assignment_ui_tag_result(uint32_t token,const FmResult &result,JsonDocument &data){
+  if(!root||!scanDialog||!waitingTag||token!=scanToken)return;
+  waitingTag=false;
+  if(!result.ok){scanError(result.error);return;}
+  JsonVariantConst item=data.as<JsonVariantConst>();
+  String id=str(item["id"]);
+  if(!id.length()){scanError("No matching spool in Spooly.");return;}
+  if(id==target.spoolId){scanError("This spool is already assigned to this slot.");return;}
+  selectedName=spoolName(item);
+  scanDetail=str(item["material"]);
+  String brand=str(item["manufacturer"]);if(brand.length()){if(scanDetail.length())scanDetail+="  |  ";scanDetail+=brand;}
+  if(!item["remaining_grams"].isNull()){if(scanDetail.length())scanDetail+="  |  ";scanDetail+=String(item["remaining_grams"].as<int>())+" g";}
+  pending={target,id,false};
+  showConfirmation();
 }
 
 void assignment_ui_inventory_result(const FmResult &result,JsonDocument &data) {

@@ -24,6 +24,7 @@
 #include "printer_list.h"
 #include "touch_input.h"
 #include "ui/menu_ui.h"
+#include "ui/assignment_ui.h"
 #include "ui/scroll_ui.h"
 #include "ui/printer_select.h"
 #include "ui/setup_guide.h"
@@ -587,6 +588,7 @@ void loop() {
     if (!backgroundQuiet()) panelPoll();
     lv_timer_handler();
     backlight_loop();
+    assignment_ui_loop();
     if (nowMs >= mqttQuietUntilMs) {
       ui_loop();
     }

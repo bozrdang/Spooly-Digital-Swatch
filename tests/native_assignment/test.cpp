@@ -13,6 +13,19 @@ static lv_color_t draw[W*24],fb[W*H];
 static bool accept=true;
 static int inventoryCalls=0,writeCalls=0,locationCalls=0;
 static SpoolyAssignment sent;
+static int tagCalls=0;
+static uint32_t tagTestToken=0;
+static String tagTestUid;
+namespace nfc_reader {
+  static pn532::ScanState testState=pn532::ScanState::Idle;
+  bool start(){testState=pn532::ScanState::Connecting;return true;}
+  void poll(){}
+  void cancel(){testState=pn532::ScanState::Idle;}
+  pn532::ScanState state(){return testState;}
+  const char *uid(){return "04AABBCCDDEE80";}
+  const char *status(){return "Mock PN532";}
+}
+bool display_poll_assignment_tag(const String &uid,uint32_t token){++tagCalls;tagTestUid=uid;tagTestToken=token;return accept;}
 AppConfig &config(){static AppConfig cfg;return cfg;}
 void ui_note_activity(){}
 bool ui_sync_dashboard_visibility(){return assignment_ui_visible();}
@@ -225,6 +238,42 @@ int main(){
  change.storageId="drybox";assert(!spooly_assignment::storageDestination(locationsCheck.as<JsonArrayConst>(),change).length());
  assert(spooly_assignment::storageRetryPreflight(live.as<JsonArrayConst>(),change).length());
  live[0]["spool"]=nullptr;assert(!spooly_assignment::storageRetryPreflight(live.as<JsonArrayConst>(),change).length());
+#if defined(BOARD_WAVESHARE_S3_LCD7B)
+ config().spoolyDirect=true;config().nfcEnabled=true;
+ const int before=inventoryCalls,writesBefore=writeCalls;
+ assignment_ui_open("Harvey","2",s);
+ assert(!waitingInventory&&inventoryCalls==before&&!lv_obj_has_flag(scanButton,LV_OBJ_FLAG_HIDDEN));
+ capture("nfc-picker.ppm");
+ click(scanButton);assert(scanDialog&&dialog&&!waitingTag);
+ nfc_reader::testState=pn532::ScanState::Waiting;assignment_ui_loop();
+ capture("nfc-scan.ppm");verifyModalPulse();
+ nfc_reader::testState=pn532::ScanState::Found;assignment_ui_loop();assignment_ui_loop();
+ assert(waitingTag&&tagCalls==1&&tagTestUid=="04AABBCCDDEE80"&&writeCalls==writesBefore);
+ uint32_t oldToken=tagTestToken;
+ discardDialog();
+ JsonDocument spool;deserializeJson(spool,R"({"id":"scanned","number":42,"title":"Latte Brown","material":"PLA Matte","manufacturer":"Bambu Lab","remaining_grams":414})");
+ assignment_ui_tag_result(oldToken,ok,spool);
+ assert(!dialog&&writeCalls==writesBefore);
+ click(scanButton);nfc_reader::testState=pn532::ScanState::Found;assignment_ui_loop();
+ assert(waitingTag&&tagCalls==2);
+ assignment_ui_tag_result(oldToken,ok,spool);assert(waitingTag&&scanDialog);
+ FmResult noMatch;noMatch.error="Tag not linked to an active Spooly spool";
+ assignment_ui_tag_result(tagTestToken,noMatch,spool);
+ assert(scanDialog&&scanFinished&&!waitingTag&&writeCalls==writesBefore);
+ click(scanRetry);nfc_reader::testState=pn532::ScanState::TimedOut;assignment_ui_loop();
+ assert(scanFinished&&!waitingTag&&tagCalls==2);
+ click(scanRetry);nfc_reader::testState=pn532::ScanState::Found;assignment_ui_loop();
+ assignment_ui_tag_result(tagTestToken,ok,spool);
+ assert(dialog&&!scanDialog&&pending.spoolId=="scanned"&&scanDetail=="PLA Matte  |  Bambu Lab  |  414 g"&&writeCalls==writesBefore);
+ capture("nfc-confirm.ppm");verifyModalPulse();
+ submit();assert(writeCalls==writesBefore+1&&sent.spoolId=="scanned"&&sent.target.slotId=="opaque-2");
+ assignment_ui_write_result(ok);assert(!root);
+ assignment_ui_open("Harvey","2",s);click(reload);
+ assert(waitingInventory&&inventoryCalls==before+1);assignment_ui_inventory_result(ok,stock);
+ assert(hasData&&!lv_obj_has_flag(scanButton,LV_OBJ_FLAG_HIDDEN));closeScreen();
+ config().nfcEnabled=false;
+ puts("NFC assignment: opt-in, lazy browsing, scan, error, cancellation, token isolation and explicit approval passed");
+#endif
  puts("Storage picker, occupied position, confirmation, partial recovery and fresh destination validation passed");
  puts("Assignment preflight: stale, ambiguous, duplicate spool and path checks passed");
  puts("Modal confirmation: real hit-test shielding, single pulse, repeated taps, cancellation and storage/conflict passed");

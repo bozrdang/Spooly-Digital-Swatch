@@ -1,6 +1,12 @@
 # Changelog
 
-All versions below use the `0.24.1-ha.N` version series. **Current release: v0.24.1-ha.39 for Waveshare 7B.** Historical entries describe the firmware at the time of each change, not current installation guidance or guarantees about current behavior. Older published releases remain available; the previous Markdown notes remain available in Git history. For current installation and updates see [INSTALLATION.md](INSTALLATION.md).
+All versions below use the `0.24.1-ha.N` version series. **Current release: v0.24.1-ha.40 for Waveshare 7B.** Historical entries describe the firmware at the time of each change, not current installation guidance or guarantees about current behavior. Older published releases remain available; the previous Markdown notes remain available in Git history. For current installation and updates see [INSTALLATION.md](INSTALLATION.md).
+
+## Changes in ha.40 (optional NFC spool assignment)
+- Waveshare 7B only: optional Elechouse PN532 HSU reader on the UART2 connector, disabled by default; enable from Device page 3. I²C is not supported because address 0x24 conflicts with the display expander.
+- Tap the target slot, scan a linked ISO14443-A NFC tag or browse the inventory. Scanning uses a bounded on-demand UART state machine and retrieves one active spool by UID via the Spooly API; no inventory download is required for a scan.
+- Reuse explicit assignment confirmation, fresh slot preflight and color-mismatch safeguards; cancellation, missing or ambiguous tags, and connection failures never write to Spooly. No tag writing or spool creation.
+- Existing manual browse/storage and OTA behavior remain. 7B build, native HSU protocol, simulated assignment and paged menu tests passed. Physical reader, real tags and live Spooly lookup/assignment remain unverified.
 
 ## Changes in ha.39 (verified GitHub updates and notification)
 - Automatically check this repository for a newer official Waveshare 7B release after Wi-Fi and clock synchronization, then hourly; failures retry after 15 minutes. Checks run separately from printer data requests and do not install anything automatically.
@@ -296,6 +302,7 @@ backlight, fixed pages, and dedicated update display are retained.
 - Added a read-only HA Spooly sensor snapshot and Waveshare firmware build with REST access; preserved the upstream GPL license.
 
 ## Validation
+- For ha.40: native PN532 HSU, assignment and paged menu tests, 7B build and verified merged/application images. [Published checksums](releases/v0.24.1-ha.40/SHA256SUMS). Real reader and tag tests are pending.
 - For ha.39: 7B build, release metadata validation, native update notification/menu tests, and image/checksum verification. [Published checksums](releases/v0.24.1-ha.39/SHA256SUMS). Physical network and OTA testing is pending.
 - For ha.38: full PlatformIO 7B build succeeded, the merged factory and application images were checked, and native demo/layout/reuse tests passed. [Published image checksums](releases/v0.24.1-ha.38/SHA256SUMS).
 - Earlier native checks covered snapshot mapping, H3C mapping, API responses and stale identities, adaptive widget geometry, assignment/storage, keyboard/pagination, white balance, display-control behavior, simulated expander protocol, and update screen.

@@ -27,6 +27,7 @@ bool display_poll_network_idle();
 #include "spooly_assignment.h"
 bool display_poll_assignment_inventory();
 bool display_poll_assignment_locations();
+bool display_poll_assignment_tag(const String &uid,uint32_t token);
 bool display_poll_assignment_write(const SpoolyAssignment &change);
 
 bool display_poll_spooly_connected();

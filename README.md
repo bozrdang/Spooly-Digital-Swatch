@@ -2,7 +2,7 @@
 
 An independent, Spooly-connected fork of [Filaman Digital Swatches](https://github.com/wolfrage76/Filaman-Digital-Swatches) for the **Waveshare ESP32-S3-Touch-LCD-7B** (1024 × 600, 16 MB flash, 8 MB PSRAM).
 
-**Current firmware: v0.24.1-ha.39** · [Firmware releases](https://github.com/bozrdang/Spooly-Digital-Swatch/releases) · [Repository downloads](releases/v0.24.1-ha.39/) · [Installation instructions](INSTALLATION.md)
+**Current firmware: v0.24.1-ha.40** · [Firmware releases](https://github.com/bozrdang/Spooly-Digital-Swatch/releases) · [Repository downloads](releases/v0.24.1-ha.40/) · [Installation instructions](INSTALLATION.md)
 
 ## Features
 
@@ -10,6 +10,7 @@ An independent, Spooly-connected fork of [Filaman Digital Swatches](https://gith
 - Adaptive 1–9 slot displays, with the H3C's four centered even-numbered slots behind the five odd-numbered slots.
 - Filament color swatches, bold material names, italic color names, 32 monochrome manufacturer logos, remaining weight and percentage, and active printing indicators.
 - Spool assignment, unassignment and storage-location selection with suitable Spooly API permissions.
+- Optional PN532 NFC reader on the 7B UART2 connector: scan an already-linked Spooly tag to find and confirm a spool assignment. Disabled by default. See [wiring and setup](INSTALLATION.md#optional-nfc-reader).
 - Paged menus, a demonstration mode, adjustable white balance and independent display sleep timers.
 - On-screen firmware update notification and confirmed installation from this repository's official 7B releases.
 - Optional Home Assistant discovery and display-only control.
@@ -18,9 +19,9 @@ An independent, Spooly-connected fork of [Filaman Digital Swatches](https://gith
 
 | File | Use |
 | --- | --- |
-| [Factory firmware](https://github.com/bozrdang/Spooly-Digital-Swatch/releases/download/v0.24.1-ha.39/factory-waveshare-7b-spooly-ha.39.bin) | First installation on a stock 7B over USB at offset `0x0` |
-| [Application firmware](https://github.com/bozrdang/Spooly-Digital-Swatch/releases/download/v0.24.1-ha.39/firmware-waveshare-7b-spooly-ha.39.bin) | Update an already running 7B via its local web console |
-| [SHA-256 checksums](https://github.com/bozrdang/Spooly-Digital-Swatch/releases/download/v0.24.1-ha.39/SHA256SUMS) | Verify the downloaded images |
+| [Factory firmware](https://github.com/bozrdang/Spooly-Digital-Swatch/releases/download/v0.24.1-ha.40/factory-waveshare-7b-spooly-ha.40.bin) | First installation on a stock 7B over USB at offset `0x0` |
+| [Application firmware](https://github.com/bozrdang/Spooly-Digital-Swatch/releases/download/v0.24.1-ha.40/firmware-waveshare-7b-spooly-ha.40.bin) | Update an already running 7B via its local web console |
+| [SHA-256 checksums](https://github.com/bozrdang/Spooly-Digital-Swatch/releases/download/v0.24.1-ha.40/SHA256SUMS) | Verify the downloaded images |
 
 **Do not cross-flash** the 800 × 480 Waveshare 7 and the 1024 × 600 Waveshare 7B. Current releases target the 7B only.
 

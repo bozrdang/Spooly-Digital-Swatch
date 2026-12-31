@@ -32,19 +32,19 @@ static void capture(const char *file) {
   for(auto c:frame){unsigned char rgb[3]={(unsigned char)(c.ch.red*255/31),(unsigned char)(c.ch.green*255/63),(unsigned char)(c.ch.blue*255/31)};fwrite(rgb,1,3,f);}fclose(f);
 }
 static void click(lv_obj_t *o){assert(o);lv_event_send(o,LV_EVENT_CLICKED,nullptr);lv_obj_update_layout(lv_scr_act());}
-static void checkDeck(const char *tag) {
+static void checkDeck(const char *tag,int count=2) {
   auto &d=menu_test::menuPages;
-  assert(d.count==2);
-  for(int i=0;i<2;i++) {
+  assert(d.count==count);
+  for(int i=0;i<count;i++) {
     assert(d.current==i);
     checkRows(d.pages[i],tag);
-    for(int j=0;j<2;j++)assert(lv_obj_has_flag(d.pages[j],LV_OBJ_FLAG_HIDDEN)==(j!=i));
+    for(int j=0;j<count;j++)assert(lv_obj_has_flag(d.pages[j],LV_OBJ_FLAG_HIDDEN)==(j!=i));
     assert(lv_obj_has_state(d.nav.prev,LV_STATE_DISABLED)==(i==0));
-    assert(lv_obj_has_state(d.nav.next,LV_STATE_DISABLED)==(i==1));
+    assert(lv_obj_has_state(d.nav.next,LV_STATE_DISABLED)==(i==count-1));
     assert(contained(d.root,d.nav.root));
-    if(i==0)click(d.nav.next);
+    if(i+1<count)click(d.nav.next);
   }
-  click(d.nav.prev);assert(d.current==0);
+  while(d.current>0)click(d.nav.prev);assert(d.current==0);
 }
 int main(){
   // No placeholder printer identity before the first actual update.
@@ -187,7 +187,22 @@ int main(){
   assert(menu_test::pane==menu_test::Pane::Spooly&&!menu_test::directOn);
   config().spoolyDirect=true;
 
-  menu_test::showDevice();checkDeck("Device");
+  menu_test::showDevice();
+#if defined(BOARD_WAVESHARE_S3_LCD7B)
+  checkDeck("Device",3);
+  auto &deck=menu_test::menuPages;
+  click(deck.nav.next);click(deck.nav.next);
+  auto *nfcCard=lv_obj_get_child(deck.pages[2],0);
+  auto *nfcToggle=lv_obj_get_child(nfcCard,1);
+  assert(!config().nfcEnabled);
+  assert(!strcmp(lv_label_get_text(lv_obj_get_child(nfcToggle,0)),"Enable NFC scanning"));
+  click(nfcToggle);assert(config().nfcEnabled);
+  click(nfcToggle);assert(!config().nfcEnabled);
+  capture("device-nfc.ppm");
+  click(deck.nav.prev);click(deck.nav.prev);
+#else
+  checkDeck("Device");
+#endif
   const int old=menu_test::tzSelected;menu_test::openTimezoneList(nullptr);assert(menu_test::timezoneList.root);
   int start=menu_test::timezoneList.nav.page;assert(start==old/6);
   while(menu_test::timezoneList.nav.page+1<menu_test::timezoneList.nav.count){

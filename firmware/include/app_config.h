@@ -41,6 +41,7 @@ struct AppConfig {
   int idleReturnSec = 60;           // 0 (off), 60, 180
   bool displayFlipped = false;      // rotate the picture and touch 180 degrees
   String displayTimezone;
+  bool nfcEnabled = false;          // optional external PN532 on 7B UART header
   bool autoCheckUpdates = true;    // periodically poll GitHub for newer firmware
   bool betaUpdates = false;         // also offer GitHub pre-releases (beta channel)
 
@@ -57,6 +58,7 @@ struct AppConfig {
   void setSpoolThresholds(int lowPct, int critPct);
   void setIdleReturnSec(int sec);
   void setDisplayFlipped(bool flipped);
+  void setNfcEnabled(bool enabled);
   void setAutoCheckUpdates(bool enabled);
   void setBetaUpdates(bool enabled);
 };

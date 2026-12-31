@@ -4,7 +4,7 @@ This guide is for the **Waveshare ESP32-S3-Touch-LCD-7B (1024 × 600)**. The ori
 
 ## 1. First installation on a new 7B
 
-1. Download [factory-waveshare-7b-spooly-ha.39.bin](releases/v0.24.1-ha.39/factory-waveshare-7b-spooly-ha.39.bin).
+1. Download [factory-waveshare-7b-spooly-ha.40.bin](releases/v0.24.1-ha.40/factory-waveshare-7b-spooly-ha.40.bin).
 2. Use a USB data cable and the board's USB-to-UART port. Launch the [Espressif web flasher](https://espressif.github.io/esptool-js/) in Chrome/Edge, or use esptool locally.
 3. If needed, hold BOOT, tap RESET, then release BOOT to enter download mode. Select the serial port, with 115200 baud for initial flashing if necessary.
 4. Flash the merged factory image at offset **0x0**. Restart the board.
@@ -14,16 +14,16 @@ The factory image installs the bootloader, partition table, initial OTA selectio
 Command-line example (esptool 4.x syntax):
 
 ```sh
-python -m esptool --chip esp32s3 --port YOUR_PORT --baud 115200 write_flash 0x0 factory-waveshare-7b-spooly-ha.39.bin
+python -m esptool --chip esp32s3 --port YOUR_PORT --baud 115200 write_flash 0x0 factory-waveshare-7b-spooly-ha.40.bin
 ```
 
 Replace YOUR_PORT with the actual serial port. Hardware reference: [Waveshare 7B documentation](https://docs.waveshare.com/ESP32-S3-Touch-LCD-7B).
 
 ## 2. Update an existing installation
 
-Download [firmware-waveshare-7b-spooly-ha.39.bin](releases/v0.24.1-ha.39/firmware-waveshare-7b-spooly-ha.39.bin). Open `http://PANEL-IP/update` (replace PANEL-IP with the panel's current address) or the web configuration Firmware tab. Upload the **application image**, not the factory image, then let the update finish and the panel reboot. Normal application updates retain the saved settings; do not erase flash.
+Download [firmware-waveshare-7b-spooly-ha.40.bin](releases/v0.24.1-ha.40/firmware-waveshare-7b-spooly-ha.40.bin). Open `http://PANEL-IP/update` (replace PANEL-IP with the panel's current address) or the web configuration Firmware tab. Upload the **application image**, not the factory image, then let the update finish and the panel reboot. Normal application updates retain the saved settings; do not erase flash.
 
-The firmware's dedicated update screen shows progress. Do not interrupt power during flashing. Use this manual method once to install ha.39 from older firmware. Thereafter, the panel checks this repository's latest stable release after Wi-Fi and network time are ready (first check after approximately 90 seconds, then hourly; network failures retry after 15 minutes). Tap the orange **Update available** indicator in AMS View or open **Menu → Firmware Update**. Review the versions, tap Install update, then confirm installation and reboot. Automatic checking is on by default; it can be disabled on the second page of the update menu. Installing always requires confirmation. The download uses HTTPS certificate and hostname validation, checks the exact 7B application filename, byte count, SHA-256 digest, and board marker before switching boot partitions. A rejected image does not activate the new partition. The web updater remains available. [SHA-256 checksums](releases/v0.24.1-ha.39/SHA256SUMS) are provided.
+The firmware's dedicated update screen shows progress. Do not interrupt power during flashing. Use this manual method if you are on firmware older than ha.39; ha.39 and newer can also use the touchscreen update menu. Thereafter, the panel checks this repository's latest stable release after Wi-Fi and network time are ready (first check after approximately 90 seconds, then hourly; network failures retry after 15 minutes). Tap the orange **Update available** indicator in AMS View or open **Menu → Firmware Update**. Review the versions, tap Install update, then confirm installation and reboot. Automatic checking is on by default; it can be disabled on the second page of the update menu. Installing always requires confirmation. The download uses HTTPS certificate and hostname validation, checks the exact 7B application filename, byte count, SHA-256 digest, and board marker before switching boot partitions. A rejected image does not activate the new partition. The web updater remains available. [SHA-256 checksums](releases/v0.24.1-ha.40/SHA256SUMS) are provided.
 
 ## 3. Connect directly to Spooly
 
@@ -43,6 +43,29 @@ During a print, the matching active spool is indicated by an orange border and *
 ### Assign a spool
 
 With a write-enabled key, tap a slot on the Direct dashboard. Search by color, material, manufacturer or spool number, or browse eight rows per page on the 7B. Tap a spool, review the target printer and slot, and confirm. Use the correct physically loaded spool. An already assigned spool must be unassigned from its other slot first. A reported color mismatch requires a second confirmation. Only Spooly's inventory is changed, not the printer's hardware settings.
+
+### Optional NFC reader
+
+**7B only, experimental until tested on physical hardware.** NFC scanning is off by default and never scans in the background. The supported external reader is the Elechouse PN532 V3 in HSU (UART) mode. Do not connect its I²C pins to the LCD I²C connector: the PN532 address 0x24 conflicts with the display-control expander.
+
+Disconnect USB power and any battery before making connections. On the PN532, set DIP switches 1 and 2 to OFF (HSU). On the 7B, set SW1 to UART2. Use the four-pin H3 connector labeled UART2 and the PN532 pads labeled on the rear:
+
+| 7B UART2 (H3) | PN532 HSU |
+| --- | --- |
+| 3V3 | VCC |
+| GND | GND |
+| TX | RXD |
+| RX | TXD |
+
+Verify labels before powering up; TX and RX cross. Use 3.3 V logic, not the RS-485 connector. Keep the reader away from metal and the display's Wi-Fi antenna. SW1 routes the shared console pins to UART2; if you subsequently need USB-to-UART flashing, power down, disconnect the reader and switch SW1 back to UART1. Web OTA does not need that switch change. See the [Waveshare schematic](https://files.waveshare.com/wiki/ESP32-S3-Touch-LCD-7B/ESP32-S3-Touch-LCD-7B-Schematic.pdf) and [Elechouse PN532 V3 manual](https://www.elechouse.com/elechouse/images/product/PN532_module_V3/PN532_%20Manual_V3.pdf).
+
+1. Update to ha.40 or newer. Enable Spooly Direct and keep the existing write-enabled Other API key with Slot Autopilot.
+2. Open **Menu → Device → page 3** and turn on **Enable NFC scanning**. It saves immediately without reboot.
+3. Tap the intended printer slot and choose **Scan NFC**. Hold an ISO14443-A NFC tag near the reader (up to 30 seconds).
+4. The panel reads the UID and requests the matching active spool from [Spooly's tag lookup](https://spooly.eu/en/docs/api/spools), without downloading the inventory. Review its name, number, material, manufacturer and remaining weight, then confirm **Assign spool**. The existing fresh slot checks and color-mismatch confirmation still apply.
+5. **Browse spools** remains available; choose Unassign to use the existing removal/storage workflow.
+
+Tags already linked to Spooly by SpoolmanScale should work without rewriting. A tag whose UID is not linked to an active spool will not be assigned; link it at the scale first. NFC does not create spools, write tags, unlock any permissions, or change printer hardware settings. Cancel or Scan again on an error. If the PN532 does not respond, check power, HSU mode, the UART2 selector and crossed TX/RX wires; the Device page shows the last reader status.
 
 ### Remove and store a spool
 

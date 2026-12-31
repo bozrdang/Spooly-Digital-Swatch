@@ -62,7 +62,7 @@ static int appliedWhiteBalance=0,whiteBalanceWrites=0;
 void panelSetWhiteBalance(int level){appliedWhiteBalance=level;}
 struct AppConfig {
   String filamanBaseUrl="http://example:8123",filamanApiKey,spoolyKey,mqttHost="broker",mqttPassword,mqttUsername="user",topicPrefix="swatches",otaHostname="waveshare",otaPassword,displayTimezone="EST5EDT,M3.2.0,M11.1.0",wifiSsid="Mock WiFi";
-  bool spoolyDirect=true,filamanTlsInsecure=false,autoCheckUpdates=false,betaUpdates=false,displayFlipped=false;
+  bool spoolyDirect=true,filamanTlsInsecure=false,autoCheckUpdates=false,betaUpdates=false,displayFlipped=false,nfcEnabled=false;
   int mqttPort=1883,displayFullBrightPct=100,displayDimBrightPct=20,displayDimMin=0,displayOffMin=0,idleReturnSec=60,spoolLowPct=20,spoolCritPct=10;
   int displayWhiteBalance=0;
   void setDisplayWhiteBalance(int level){displayWhiteBalance=level;++whiteBalanceWrites;}
@@ -76,9 +76,11 @@ struct AppConfig {
   void setDisplayTimeouts(int a,int b){displayDimMin=a;displayOffMin=b;}
   void setSpoolThresholds(int a,int b){spoolLowPct=a;spoolCritPct=b;}
   void setDisplayFlipped(bool b){displayFlipped=b;}
+  void setNfcEnabled(bool b){nfcEnabled=b;}
   void setAutoCheckUpdates(bool b){autoCheckUpdates=b;}
   void setBetaUpdates(bool b){betaUpdates=b;}
 };
+namespace nfc_reader { const char *status(){return "Mock PN532";} }
 AppConfig &config(){static AppConfig c;return c;}
 static AppConfig savedConfig;
 static int saveCalls=0;

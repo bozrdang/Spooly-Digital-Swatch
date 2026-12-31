@@ -6,6 +6,7 @@
 #include "config.h"
 #include "spooly_mapper.h"
 #include "spooly_assignment_checks.h"
+#include "services/pn532_hsu.h"
 #include <time.h>
 #include <utility>
 #include <WiFi.h>
@@ -279,6 +280,8 @@ bool parseDirectBody(const DirectHttpSession& session,JsonDocument& out,const Js
 
 FmResult directGet(DirectHttpSession& session,const String& path,const String& key,JsonDocument& out) {
   FmResult r;
+  const bool tagLookup=path.startsWith("/spools?tag=");
+  const String logPath=tagLookup?String("/spools?tag=[redacted]"):path;
   auto& c=directCache();
   if(c.retryMs && millis()-c.retryAt<c.retryMs) { r.httpStatus=429; r.error="Spooly rate limit; waiting"; return r; }
   if(time(nullptr)<1735689600) { r.error="Waiting for clock sync"; return r; }
@@ -288,7 +291,7 @@ FmResult directGet(DirectHttpSession& session,const String& path,const String& k
     device_log("Spooly DNS: could not resolve spooly.eu");
     return r;
   }
-  device_logf("Spooly native %s DNS=%s internal=%u largest=%u PSRAM=%u",path.c_str(),
+  device_logf("Spooly native %s DNS=%s internal=%u largest=%u PSRAM=%u",logPath.c_str(),
     resolved.toString().c_str(),
     static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT)),
     static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT)),
@@ -296,21 +299,21 @@ FmResult directGet(DirectHttpSession& session,const String& path,const String& k
   const bool account=path=="/me";
   const bool subsequent=session.requested();
   const unsigned long started=millis();
-  esp_err_t rc=session.perform(path,key,account?4096:1024*1024);
+  esp_err_t rc=session.perform(path,key,account?4096:tagLookup?16384:1024*1024);
   // If a reused session has been closed or stalled, try one clean connection.
   // Do not retry an HTTP response (especially authorization or rate limits).
   if(rc!=ESP_OK) {
     device_logf("Spooly native %s failed: %s tls=%d mbedtls=%d cert=%d errno=%d sent=%d stack=%u",
-      path.c_str(),esp_err_to_name(rc),session.nativeTlsError(),session.tlsError(),session.tlsFlags(),
+      logPath.c_str(),esp_err_to_name(rc),session.nativeTlsError(),session.tlsError(),session.tlsFlags(),
       session.socketError(),session.sent(),static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr)));
     if(subsequent && session.status()==0 && WiFi.status()==WL_CONNECTED) {
       device_log("Spooly native: retrying once on a fresh connection");
-      rc=session.perform(path,key,account?4096:1024*1024);
+      rc=session.perform(path,key,account?4096:tagLookup?16384:1024*1024);
     }
   }
   if(rc!=ESP_OK) {
     device_logf("Spooly native %s final failure: %s tls=%d mbedtls=%d cert=%d errno=%d sent=%d elapsed=%lu ms",
-      path.c_str(),esp_err_to_name(rc),session.nativeTlsError(),session.tlsError(),session.tlsFlags(),
+      logPath.c_str(),esp_err_to_name(rc),session.nativeTlsError(),session.tlsError(),session.tlsFlags(),
       session.socketError(),session.sent(),millis()-started);
     // ESP_TLS_CONNECTION_TIMEOUT covers TCP connect and TLS handshake.
     // A single short plain TCP probe isolates reachability, without sending
@@ -325,13 +328,13 @@ FmResult directGet(DirectHttpSession& session,const String& path,const String& k
       device_logf("Spooly diagnostic TCP %s:443 %s in %lu ms | RSSI=%ld dBm gateway=%s",
          resolved.toString().c_str(),reachable?"CONNECTED":"FAILED",millis()-probeStart,
          static_cast<long>(WiFi.RSSI()),WiFi.gatewayIP().toString().c_str());
-      if(reachable) r.error=String("Spooly ")+path+": connect timeout (TCP reachable)";
-      else r.error=String("Spooly ")+path+": connect timeout (TCP failed)";
-    } else r.error=String("Spooly ")+path+(session.sent()?": response failed":": connect failed");
+      if(reachable) r.error=String("Spooly ")+logPath+": connect timeout (TCP reachable)";
+      else r.error=String("Spooly ")+logPath+": connect timeout (TCP failed)";
+    } else r.error=String("Spooly ")+logPath+(session.sent()?": response failed":": connect failed");
     return r;
   }
   r.httpStatus=session.status();
-  device_logf("Spooly native %s HTTP=%d bytes=%u in %lu ms stack=%u",path.c_str(),r.httpStatus,
+  device_logf("Spooly native %s HTTP=%d bytes=%u in %lu ms stack=%u",logPath.c_str(),r.httpStatus,
     static_cast<unsigned>(session.size()),millis()-started,static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr)));
   if(r.httpStatus==200) {
     JsonDocument filter;
@@ -372,7 +375,7 @@ FmResult directGet(DirectHttpSession& session,const String& path,const String& k
       for(const char* known:{"invalid_key","api_disabled","pro_expired","key_kind","insufficient_scope","pro_required"}) {
         if(strcmp(code,known)==0) {
           r.error=String("Spooly: ")+known;
-          device_logf("Spooly API error %s: %s",path.c_str(),known);
+          device_logf("Spooly API error %s: %s",logPath.c_str(),known);
           break;
         }
       }
@@ -594,6 +597,31 @@ FmResult FilamanClient::assignmentInventory(JsonDocument &out) {
   }
 }
 
+
+// Direct, read-only UID lookup. A tag is not a spool ID; require exactly
+// one active result. The existing slot preflight still runs at confirmation.
+FmResult FilamanClient::assignmentTag(const String &uid,JsonDocument &out) {
+  FmResult r;
+  out.clear();
+  if(!direct_ || !configured()) {r.error="Spooly Direct required";return r;}
+  if(!pn532::validUid(uid.c_str())) {r.error="Unsupported NFC UID";return r;}
+  DirectHttpSession session;
+  PsramDoc response;
+  r=directGet(session,String("/spools?tag=")+uid+"&archived=false&limit=2",apiKey_,response);
+  if(!r.ok)return r;
+  auto items=response["items"].as<JsonArrayConst>();
+  r.ok=false;
+  if(!response["total"].is<int>() || response["total"].as<int>()!=int(items.size())) {
+    r.error="Ambiguous NFC tag response"; return r;
+  }
+  if(items.size()==0){r.error="Tag not linked to an active Spooly spool";return r;}
+  if(items.size()!=1 || !items[0]["archived"].is<bool>() || items[0]["archived"].as<bool>() ||
+      !spooly_assignment::validPathId(spooly::str(items[0]["id"]))) {
+    r.error="Tag does not identify one active spool";return r;
+  }
+  if(!out.set(items[0])){r.error="Spool lookup allocation failed";return r;}
+  r.ok=true;return r;
+}
 
 FmResult FilamanClient::assignmentLocations(JsonDocument &out) {
   FmResult r;
