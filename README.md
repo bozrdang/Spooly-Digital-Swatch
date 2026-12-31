@@ -2,7 +2,7 @@
 
 An independent, Spooly-connected fork of [Filaman Digital Swatches](https://github.com/wolfrage76/Filaman-Digital-Swatches) for the **Waveshare ESP32-S3-Touch-LCD-7B** (1024 × 600, 16 MB flash, 8 MB PSRAM).
 
-**Current firmware: v0.24.1-ha.38** · [Firmware downloads](releases/v0.24.1-ha.38/) · [Installation instructions](INSTALLATION.md)
+**Current firmware: v0.24.1-ha.38** · [Firmware releases](https://github.com/bozrdang/Spooly-Digital-Swatch/releases) · [Repository downloads](releases/v0.24.1-ha.38/) · [Installation instructions](INSTALLATION.md)
 
 ## Features
 
@@ -35,6 +35,12 @@ An independent, Spooly-connected fork of [Filaman Digital Swatches](https://gith
 - [UPSTREAM_README.md](UPSTREAM_README.md) — original Filaman project documentation for reference, not installation instructions for this fork.
 
 Built-in upstream automatic updates remain disabled to avoid accidentally installing incompatible images. Use the local web updater and this project's application images.
+
+## Contributors
+
+- **[bozrdang](https://github.com/bozrdang)** — project maintainer, feature direction, and device testing.
+- **[ChatGPT (OpenAI)](https://chatgpt.com/)** — AI-assisted firmware development, interface design, debugging, build verification, documentation, and release preparation.
+- **[wolfrage76 and Filaman Digital Swatches contributors](https://github.com/wolfrage76/Filaman-Digital-Swatches/graphs/contributors)** — original upstream project.
 
 ## License and attribution
 
