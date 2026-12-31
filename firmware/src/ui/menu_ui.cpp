@@ -79,18 +79,13 @@ int previewWhiteBalance = 0;
 
 String latestGithubVer;
 String latestGithubUrl;
+String confirmInstallVersion;
 
 void syncLatestFromOta() {
-  const String ver = ota_cached_latest_version();
-  if (ver.length()) {
-    latestGithubVer = ver;
-    latestGithubUrl = ota_cached_download_url();
-  }
+  latestGithubVer = ota_cached_latest_version();
+  latestGithubUrl = ota_cached_download_url();
 }
-
-bool updateBadgeVisible() {
-  return config().autoCheckUpdates && ota_update_available();
-}
+bool updateBadgeVisible() { return ota_update_available(); }
 
 void showHome();
 void showSpooly();
@@ -118,6 +113,7 @@ void setStatus(const String &text, uint32_t color) {
 }
 
 void clearContent() {
+  confirmInstallVersion="";
 #if defined(BOARD_WAVESHARE_S3_LCD7)
   // Discard an unsaved preview on every exit (including Close/auto-return).
   if (whiteBalancePreview) {
@@ -1568,81 +1564,41 @@ void showDevice() {
 }
 
 void runGithubCheck() {
-  setStatus("Checking GitHub for updates...", COL_MENU_MUTED);
-  lv_refr_now(nullptr);
-  String ver, url, err;
-  if (ota_check_github_update(ver, url, err)) {
-    latestGithubVer = ver;
-    latestGithubUrl = url;
-    showUpdate();
-    const int cmp = ota_compare_versions(latestGithubVer, FIRMWARE_VERSION);
-    if (cmp > 0) {
-      setStatus(String("Update available: v") + latestGithubVer, COL_ORANGE);
-    } else if (cmp < 0) {
-      setStatus(String("Newer than GitHub (you have v") + FIRMWARE_VERSION + ")", COL_MENU_MUTED);
-    } else {
-      setStatus(String("Up to date (v") + FIRMWARE_VERSION + ")", COL_MENU_MUTED);
-    }
-  } else {
-    setStatus(String("Update check failed: ") + err, COL_DANGER);
-  }
+  ota_auto_check_request_now();
+  showUpdate();
 }
 
 void onCheckUpdates(lv_event_t *) {
-  runGithubCheck();
+  if(!ota_check_in_progress())runGithubCheck();
 }
-
 void onAutoCheckToggle(lv_event_t *) {
   const bool enabled = !config().autoCheckUpdates;
   config().setAutoCheckUpdates(enabled);
+  if(enabled) ota_auto_check_request_now();
+  else ota_forget_latest();
   ui_refresh_update_badge();
-  if (enabled) {
-    runGithubCheck();
-  } else {
-    showUpdate();
-    setStatus("Automatic update checks disabled.", COL_MENU_MUTED);
+  showUpdate();
+}
+
+void onInstallGithubUpdate(lv_event_t *event) {
+  if(ota_check_in_progress() || !ota_update_available())return;
+  if(confirmInstallVersion!=latestGithubVer){
+    confirmInstallVersion=latestGithubVer;
+    lv_obj_t *label=lv_obj_get_child(lv_event_get_target(event),0);
+    if(label)lv_label_set_text(label,"Confirm install & reboot");
+    setStatus("Install this update? Keep power connected.",COL_ORANGE);
+    return;
   }
-}
-
-void onBetaToggle(lv_event_t *) {
-  const bool enabled = !config().betaUpdates;
-  config().setBetaUpdates(enabled);
-  ota_forget_latest();  // the cached version belongs to the other channel
-  latestGithubVer = "";
-  latestGithubUrl = "";
-  showUpdate();         // redraw the toggle even if the check below fails
-  runGithubCheck();
-}
-
-void onInstallGithubUpdate(lv_event_t *) {
+  confirmInstallVersion="";
   touch_input_cooldown(500);
-  if (updateProgressBar) {
-    lv_obj_clear_flag(updateProgressBar, LV_OBJ_FLAG_HIDDEN);
-    lv_bar_set_value(updateProgressBar, 0, LV_ANIM_OFF);
-  }
-  setStatus("Connecting to GitHub...", COL_ORANGE);
-  lv_refr_now(nullptr);
-
   String err;
-  const bool ok = ota_install_github_update(
-      latestGithubUrl,
-      [](int pct) {
-        if (updateProgressBar) {
-          lv_bar_set_value(updateProgressBar, pct, LV_ANIM_OFF);
-        }
-        setStatus(String("Downloading & flashing... ") + pct + "%", COL_ORANGE);
-        lv_refr_now(nullptr);
-      },
-      err);
-
-  if (ok) {
-    setStatus("Update complete! Rebooting...", COL_ORANGE);
-    lv_refr_now(nullptr);
-    delay(800);
+  const bool ok=ota_install_github_update(latestGithubUrl,nullptr,err);
+  if(ok){
+    delay(400);
     ESP.restart();
-  } else {
-    setStatus(String("Update failed: ") + err, COL_DANGER);
-    lv_refr_now(nullptr);
+  }else{
+    showUpdate();
+    setStatus(String("Update failed: ")+err,COL_DANGER);
   }
 }
 
@@ -1660,10 +1616,12 @@ void showUpdate() {
       hasLatest && ota_compare_versions(latestGithubVer, FIRMWARE_VERSION) < 0;
   const bool autoOn = config().autoCheckUpdates;
 
-  if (!hasLatest) {
-    setStatus(autoOn ? "Waiting for the next automatic GitHub poll"
-                     : "GitHub updates disabled for HA edition",
-              COL_MENU_MUTED);
+  if(ota_check_in_progress()) {
+    setStatus("Checking GitHub for updates...",COL_MENU_MUTED);
+  } else if(ota_last_check_error().length()) {
+    setStatus(String("Check failed: ")+ota_last_check_error(),COL_DANGER);
+  } else if (!hasLatest) {
+    setStatus(autoOn ? "Waiting for automatic update check" : "Automatic checks off; check manually", COL_MENU_MUTED);
   } else if (newerAvailable) {
     setStatus(String("Update available: v") + latestGithubVer, COL_ORANGE);
   } else if (aheadOfGithub) {
@@ -1674,7 +1632,7 @@ void showUpdate() {
 
   lv_obj_t *col = firstPage();
   lv_obj_t *card = makeCard(col);
-  addCardHeader(card, "Versions", "Use local firmware upload for this HA edition.");
+  addCardHeader(card, "Versions", "Official Spooly Digital Swatch releases for 7B.");
 
   lv_obj_t *verRow = lv_obj_create(card);
   lv_obj_remove_style_all(verRow);
@@ -1714,38 +1672,18 @@ void showUpdate() {
   addVerCell(verRow, "Installed", installed.c_str(), false);
   if (hasLatest) {
     const String remote = String("v") + latestGithubVer;
-    const bool beta = ota_is_prerelease(latestGithubVer);
-    const char *eyebrow = beta ? (newerAvailable ? "Beta (new)" : "Beta")
-                               : (newerAvailable ? "GitHub (new)" : "GitHub");
+    const char *eyebrow = newerAvailable ? "GitHub (new)" : "GitHub";
     addVerCell(verRow, eyebrow, remote.c_str(), newerAvailable);
   } else {
     addVerCell(verRow, "GitHub", "Not checked", false);
   }
 
-  updateProgressBar = lv_bar_create(card);
-  lv_obj_set_width(updateProgressBar, lv_pct(100));
-  lv_obj_set_height(updateProgressBar, 10);
-  lv_bar_set_range(updateProgressBar, 0, 100);
-  lv_bar_set_value(updateProgressBar, 0, LV_ANIM_OFF);
-  lv_obj_set_style_bg_color(updateProgressBar, lv_color_hex(COL_INSET), LV_PART_MAIN);
-  lv_obj_set_style_bg_color(updateProgressBar, lv_color_hex(COL_ORANGE), LV_PART_INDICATOR);
-  lv_obj_set_style_radius(updateProgressBar, 5, LV_PART_MAIN);
-  lv_obj_set_style_radius(updateProgressBar, 5, LV_PART_INDICATOR);
-  lv_obj_add_flag(updateProgressBar, LV_OBJ_FLAG_HIDDEN);
-
-  makeAction(col, (String(LV_SYMBOL_REFRESH) + "  Check for updates").c_str(), !hasLatest,
-             onCheckUpdates, nullptr);
-
-  String installText;
-  if (newerAvailable) {
-    installText = String(LV_SYMBOL_DOWNLOAD) + "  Install v" + latestGithubVer;
-  } else if (hasLatest) {
-    installText = String(LV_SYMBOL_DOWNLOAD) + "  Reinstall v" + latestGithubVer;
-  } else {
-    installText = String(LV_SYMBOL_DOWNLOAD) + "  Upstream update disabled";
-  }
-  makeAction(col, installText.c_str(), newerAvailable, onInstallGithubUpdate, nullptr);
-
+  lv_obj_t *check=makeAction(col,"Check for updates",!hasLatest,onCheckUpdates,nullptr);
+  if(ota_check_in_progress())lv_obj_add_state(check,LV_STATE_DISABLED);
+  const String installText=newerAvailable ? String(LV_SYMBOL_DOWNLOAD)+"  Install v"+latestGithubVer
+                                          : String("No newer firmware available");
+  lv_obj_t *install=makeAction(col,installText.c_str(),newerAvailable,onInstallGithubUpdate,nullptr);
+  if(!newerAvailable || ota_check_in_progress())lv_obj_add_state(install,LV_STATE_DISABLED);
   col=menuPages.addPage();
   // Preferences stay together on the second page.
   lv_obj_t *autoBtn = makeToggleAction(col, autoOn, onAutoCheckToggle);
@@ -1753,10 +1691,8 @@ void showUpdate() {
   if (autoCheckLabel) {
     lv_label_set_text(autoCheckLabel, "Automatically check for updates");
   }
-  lv_obj_t *betaBtn = makeToggleAction(col, config().betaUpdates, onBetaToggle);
-  if (lv_obj_t *betaLabel = lv_obj_get_child(betaBtn, 0)) {
-    lv_label_set_text(betaLabel, "Include beta releases");
-  }
+  lv_obj_t *info=makeCard(col);
+  addCardHeader(info,"Update notifications","An orange Update available button appears on AMS View. Installation is always manual.");
   menuPages.finish(keep);
 }
 
@@ -2002,3 +1938,5 @@ void menu_close() {
 }
 
 bool menu_is_open() { return overlay && !lv_obj_has_flag(overlay, LV_OBJ_FLAG_HIDDEN); }
+
+void menu_refresh_update_status() { if(menu_is_open() && pane==Pane::Update)showUpdate(); }

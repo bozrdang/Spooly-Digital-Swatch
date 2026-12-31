@@ -21,6 +21,7 @@ const char *display_poll_status();
 uint32_t display_poll_last_latency_ms();
 // Only allow display DMA recovery when no Spooly network work is in flight.
 bool display_poll_safe_rgb_resync();
+bool display_poll_network_idle();
 
 // All Spooly operations share the polling worker and its TLS/cache state.
 #include "spooly_assignment.h"

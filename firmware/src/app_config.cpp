@@ -137,8 +137,8 @@ void AppConfig::load() {
   if (!displayTimezone.length()) {
     displayTimezone = DISPLAY_TIMEZONE;
   }
-  autoCheckUpdates = false; // HA fork: upstream auto-updates would replace integration.
-  betaUpdates = p.getBool("beta", false);
+  autoCheckUpdates = p.getBool("spAutoOta", true);
+  betaUpdates = false;
 #if __has_include("secrets.h")
   // Settings never saved from the UI live only as secrets.h macros. Persist
   // them so a later OTA to a public build (placeholder defaults) keeps them.
@@ -194,7 +194,7 @@ void AppConfig::save() const {
   p.putInt("idleSec", idleReturnSec);
   p.putBool("flip", displayFlipped);
   p.putString("tz", displayTimezone);
-  p.putBool("autoOta", autoCheckUpdates);
+  p.putBool("spAutoOta", autoCheckUpdates);
   p.putBool("beta", betaUpdates);
   p.end();
 }
@@ -326,7 +326,7 @@ void AppConfig::setAutoCheckUpdates(bool enabled) {
   autoCheckUpdates = enabled;
   Preferences p;
   p.begin(kNs, /*readOnly=*/false);
-  p.putBool("autoOta", autoCheckUpdates);
+  p.putBool("spAutoOta", autoCheckUpdates);
   p.end();
 }
 

@@ -3,14 +3,14 @@ on:
   push:
     branches: [main]
     paths:
-      - 'releases/v0.24.1-ha.38/RELEASE-NOTES.md'
+      - 'releases/v0.24.1-ha.39/RELEASE-NOTES.md'
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Existing version directory to publish (e.g. v0.24.1-ha.38)'
+        description: 'Existing version directory to publish (e.g. v0.24.1-ha.39)'
         type: string
         required: true
-        default: 'v0.24.1-ha.38'
+        default: 'v0.24.1-ha.39'
 permissions:
   contents: read
 concurrency:
@@ -33,7 +33,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           COMMIT: ${{ github.sha }}
-          TAG: ${{ inputs.tag || 'v0.24.1-ha.38' }}
+          TAG: ${{ inputs.tag || 'v0.24.1-ha.39' }}
         run: |
           set -euo pipefail
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-ha\.[0-9]+$ ]] || { echo "Invalid firmware tag"; exit 1; }

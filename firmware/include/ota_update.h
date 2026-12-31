@@ -24,8 +24,10 @@ uint32_t ota_installed_at();
 int ota_compare_versions(const String &a, const String &b);
 bool ota_is_prerelease(const String &version);  // has a "-tag" suffix
 
-// Check GitHub for the latest published firmware version.
-bool ota_check_github_update(String &latestVersionOut, String &downloadUrlOut, String &errorOut);
+// Release checks run in a worker; results are applied only on the UI loop.
+bool ota_check_in_progress();
+bool ota_network_busy();
+String ota_last_check_error();
 
 // Download and flash firmware from GitHub into the inactive OTA partition.
 // Calls `onProgress(pct)` (0..100) during the download/flash.

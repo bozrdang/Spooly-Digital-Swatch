@@ -97,18 +97,25 @@ struct TimezoneOption{const char* label;const char* posix;};
 extern const TimezoneOption kTimezones[];
 extern const int kTimezoneCount;
 int timezone_index(const String&);
-bool ota_update_available(){return false;}
-String ota_cached_latest_version(){return "";}
-String ota_cached_download_url(){return "";}
-bool ota_check_github_update(String&,String&,String&){return false;}
-int ota_compare_versions(String,String){return 0;}
+bool mockUpdateAvailable=false, mockCheckPending=false;
+int installAttempts=0;
+bool ota_update_available(){return mockUpdateAvailable;}
+String ota_cached_latest_version(){return mockUpdateAvailable?"0.24.1-ha.40":"";}
+String ota_cached_download_url(){return mockUpdateAvailable?"https://example.invalid/test.bin":"";}
+bool ota_check_in_progress(){return mockCheckPending;}
+String ota_last_check_error(){return "";}
+void ota_auto_check_request_now(){mockCheckPending=true;}
+int ota_compare_versions(String,String){return mockUpdateAvailable?1:0;}
 bool ota_is_prerelease(String){return false;}
 void ota_forget_latest(){}
-bool ota_install_github_update(String,std::function<void(int)>,String&){return false;}
+bool ota_install_github_update(String,std::function<void(int)>,String& e){++installAttempts;e="test refusal";return false;}
 bool display_poll_active(){return true;}
 const char *display_poll_status(){return "Spooly Direct";}
 int display_poll_last_latency_ms(){return 480;}
 void ui_open_page(int){}
 void ui_refresh_update_badge(){}
+bool demoEnabled=false;
+bool ui_demo_enabled(){return demoEnabled;}
+void ui_set_demo_enabled(bool v){demoEnabled=v;}
 void ui_sync_dashboard_visibility(){}
 void ui_note_activity(){}

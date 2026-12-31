@@ -491,9 +491,16 @@ input::placeholder{color:var(--dim)}
        "<pre class='notes' id='fwn'></pre><pre class='notes' id='ghn'></pre>"
        "</div><div class='fw-side'>";
   h += toggleField("Check automatically", nullptr, "autoOta", c.autoCheckUpdates, "cfg");
-  h += toggleField("Include betas", nullptr, "beta", c.betaUpdates, "cfg");
-  h += "<form method='POST' action='/github-update'>"
-       "<button class='btn btn-primary btn-block' type='submit'>Install latest</button></form>"
+  h += "<p class='muted' id='firmware-check-status'>";
+  h += ota_check_in_progress() ? String("Checking GitHub; refresh this page when finished.") : esc(ota_last_check_error());
+  h += "</p><form method='POST' action='/github-check'>"
+       "<button class='btn btn-secondary btn-block' type='submit'>Check for updates</button></form>";
+  h += "<form method='POST' action='/github-update' onsubmit=\"return confirm('Install verified firmware and reboot the display? Keep power connected.');\">"
+       "<input type='hidden' name='version' value='";
+  h += esc(latestVer);
+  h += "'><button class='btn btn-primary btn-block' type='submit'";
+  if (!updateAvail || ota_check_in_progress()) h += " disabled";
+  h += ">Install verified update</button></form>"
        "<a class='btn btn-secondary btn-block' href='/update'>Upload .bin</a>"
        "</div></div></div></section>";
 
@@ -705,20 +712,13 @@ e.textContent=t?new Date(t*1000).toLocaleString():'Waiting for network time';})(
 gh('/releases/tags/v'+INST).then(d=>{$('fwch').textContent=d.prerelease?'Pre-release':'Release';
 $('fwrel').textContent=day(d.published_at);notes('fwnb','fwn','Release notes',d.body||'');})
 .catch(s=>{$('fwch').textContent=s===404?'Local build':'Unknown';$('fwrel').textContent='-';});
-function showLatest(d){const l=$('ghlat');l.textContent=d.tag_name;
-const newer=cmp(d.tag_name,INST)>0;l.classList.toggle('new',newer);
-$('ghrel').textContent=day(d.published_at);
-if(newer)notes('ghnb','ghn',"What's new",d.body||'');}
-const stableP=gh('/releases/latest').catch(()=>null);
-const tagsP=BETA?gh('/tags?per_page=30').catch(()=>null):Promise.resolve(null);
-Promise.all([stableP,tagsP]).then(([s,tags])=>{
- let best=null;
- if(Array.isArray(tags))for(const t of tags){const n=t.name||'';
-  if(n.indexOf('-')<0)continue;if(!best||cmp(n,best)>0)best=n;}
- if(best&&(!s||cmp(best,s.tag_name)>0))
-  return gh('/releases/tags/'+best).then(b=>b&&b.prerelease&&!b.draft?b:s).catch(()=>s);
- return s;
-}).then(d=>{if(!d)throw 0;showLatest(d);}).catch(()=>{$('ghrel').textContent='-';});
+const verifiedLatest=$('ghlat').textContent.trim();
+if(/^v[0-9]+\.[0-9]+\.[0-9]+-ha\.[0-9]+$/.test(verifiedLatest)){
+ gh('/releases/tags/'+verifiedLatest).then(d=>{
+  $('ghrel').textContent=day(d.published_at);
+  if(cmp(verifiedLatest,INST)>0)notes('ghnb','ghn',"What's new",d.body||'');
+ }).catch(()=>{$('ghrel').textContent='-';});
+}else $('ghrel').textContent='-';
 document.querySelectorAll('a[href^="#panel-"]').forEach(a=>{
  a.addEventListener('click',e=>{
   const id=a.getAttribute('href').slice(1);
@@ -865,7 +865,7 @@ void handleSave() {
     c.spoolCritPct = server.arg("spCrit").toInt();
   c.displayFlipped = server.hasArg("flip");
   c.autoCheckUpdates = server.hasArg("autoOta");
-  c.betaUpdates = server.hasArg("beta");
+  c.betaUpdates = false;
   c.otaPassword = keepIfBlank("otaPass", c.otaPassword);
   c.save();
 
@@ -995,8 +995,8 @@ void handleUpdateChunk() {
     const String &pw = config().otaPassword;
     webUpload.authenticated = !pw.length() || server.authenticate("admin", pw.c_str());
     if (!webUpload.authenticated) return;
-    if (ota_is_active() || Update.isRunning()) {
-      failWebUpload("Another firmware update is active");
+    if (ota_is_active() || Update.isRunning() || ota_network_busy()) {
+      failWebUpload("Firmware update or release check active; retry shortly");
       return;
     }
     String filename = upload.filename;
@@ -1083,35 +1083,29 @@ void handleUpdatePost() {
   ESP.restart();
 }
 
+void handleGithubCheck() {
+  if(!authOK())return;
+  ota_auto_check_request_now();
+  server.sendHeader("Location","/#panel-firmware");
+  server.send(303);
+}
+
 void handleGithubUpdate() {
-  if (!authOK()) {
+  if(!authOK())return;
+  const String ver=ota_cached_latest_version();
+  const String url=ota_cached_download_url();
+  if(!ota_update_available() || ota_check_in_progress() || server.arg("version")!=ver){
+    sendStatusPage(409,"Update not ready","Check for a newer verified release first",
+                   "Return to Firmware, check for updates, and review the version before installing.",6,true);
     return;
   }
-  String ver, url, err;
-  if (!ota_check_github_update(ver, url, err)) {
-    sendStatusPage(500, "Update Error", "GitHub Update Check Failed",
-                   "Could not query the latest release from GitHub: " + esc(err), 6, true);
+  String err;
+  if(!ota_install_github_update(url,nullptr,err)){
+    sendStatusPage(500,"OTA failed","Firmware installation failed",esc(err),8,true);
     return;
   }
-  const int cmp = ota_compare_versions(ver, String(FIRMWARE_VERSION));
-  device_logf("GitHub check: remote=v%s local=v%s cmp=%d", ver.c_str(), FIRMWARE_VERSION, cmp);
-  // Only install when GitHub is strictly newer. Equal/older is success, not an error.
-  if (cmp <= 0) {
-    sendStatusPage(200, "Up to Date", "Already on v" + esc(String(FIRMWARE_VERSION)),
-                   "GitHub reports latest v" + esc(ver) +
-                       ". No install needed — your board is current.",
-                   5, false);
-    return;
-  }
-  device_logf("GitHub install: %s", url.c_str());
-  if (!ota_install_github_update(url, nullptr, err)) {
-    sendStatusPage(500, "OTA Failed", "Firmware Installation Failed",
-                   "Error while flashing firmware from GitHub: " + esc(err), 6, true);
-    return;
-  }
-  sendStatusPage(200, "Update Installed", "Flashed Firmware v" + esc(ver),
-                 "The new firmware image was written to the OTA partition. Rebooting device now...",
-                 8, false);
+  sendStatusPage(200,"Update installed","Flashed Firmware v"+esc(ver),
+                 "Firmware verified. Restarting the display.",8,false);
   delay(700);
   ESP.restart();
 }
@@ -1338,6 +1332,7 @@ void web_portal_begin() {
   server.on("/", handleRoot);
   server.on("/save", HTTP_POST, handleSave);
   server.on("/printer", HTTP_POST, handlePrinter);
+  server.on("/github-check", HTTP_POST, handleGithubCheck);
   server.on("/github-update", HTTP_POST, handleGithubUpdate);
   server.on("/diagnostics", HTTP_GET, handleDiagnostics);
   server.on("/diagnostics/logs", HTTP_GET, handleDiagnosticLogs);

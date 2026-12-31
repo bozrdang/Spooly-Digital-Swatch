@@ -22,6 +22,25 @@ with tempfile.TemporaryDirectory() as d:
     s+='\nnamespace guide_test { void setup_guide_close(); void menu_open_data_source(){menu_test::menu_open_data_source();}\n'+code(src/"setup_guide.cpp")+'\n}\n'
     ui=code(src/"ui.cpp")
     # Use the actual AMS header formatter (no device/network required).
+    # Compile the actual header badge construction against native LVGL.
+    s+=r"""
+namespace notice_test {
+using namespace ui_palette;
+#if defined(BOARD_WAVESHARE_S3_LCD7B)
+constexpr int SCREEN_WIDTH=1024;
+#else
+constexpr int SCREEN_WIDTH=800;
+#endif
+lv_obj_t *menuUpdateBadge=nullptr;
+int reviewClicks=0;
+void versionEvent(lv_event_t*){++reviewClicks;}
+void makeChip(lv_obj_t *headerRight){
+"""
+    s+=ui[ui.index("  // Visible only after a verified newer 7B"):ui.index("  alertBanner = lv_obj_create(root);")]
+    s+="\n}\n"
+    s+="bool ota_update_available(){return mockUpdateAvailable;}\n"
+    s+=ui[ui.index("void ui_refresh_update_badge() {"):ui.index("bool ui_has_active_alerts() {")]
+    s+="\n}\n"
     s+=r"""
 namespace header_test {
 struct PrinterState {String name, state; int progress=-1;};

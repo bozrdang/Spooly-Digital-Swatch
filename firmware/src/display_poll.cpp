@@ -1,3 +1,4 @@
+#include "ota_update.h"
 #include "display_poll.h"
 
 #include <ArduinoJson.h>
@@ -978,7 +979,12 @@ bool display_poll_spooly_connected() { return config().spoolyDirect && WiFi.stat
 
 uint32_t display_poll_last_latency_ms() { return lastPollLatencyMs; }
 
+bool display_poll_network_idle() {
+  return !workerBusy.load(std::memory_order_acquire) && readyKind.load(std::memory_order_acquire)==0 && queuedAssignment==FetchKind::None;
+}
+
 bool display_poll_safe_rgb_resync() {
+  if(ota_network_busy())return false;
   if(!display_poll_active()) return !config().spoolyDirect;
   // On Spooly Direct, do not perform DMA recovery until the first good
   // snapshot, and never during a TLS/read/write transaction.
@@ -1001,6 +1007,7 @@ void display_poll_loop(bool deferBackground) {
     return;
   }
   applyReadyFetch();
+  if(ota_network_busy())return; // GitHub check owns the network slot
   if(queuedAssignment!=FetchKind::None) {
     if(!workerBusy.load(std::memory_order_acquire) && readyKind.load(std::memory_order_acquire)==0) {
       auto kind=queuedAssignment;

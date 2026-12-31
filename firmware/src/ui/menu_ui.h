@@ -10,3 +10,5 @@ void menu_open_filaman();
 void menu_open_data_source();
 void menu_close();
 bool menu_is_open();
+
+void menu_refresh_update_status();

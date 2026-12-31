@@ -2,11 +2,15 @@
 
 #include <ArduinoJson.h>
 #include <ArduinoOTA.h>
-#include <HTTPClient.h>
+#include <esp_http_client.h>
+#include <esp_crt_bundle.h>
+#include <esp_heap_caps.h>
+#include <mbedtls/sha256.h>
+#include <atomic>
 #include <Update.h>
 #include <WiFi.h>
 #include <Preferences.h>
-#include <WiFiClientSecure.h>
+
 #include <time.h>
 #include <esp_ota_ops.h>
 #include <esp_system.h>
@@ -20,6 +24,8 @@
 #include "ui/update_ui.h"
 #include "hardware/panel.h"
 #include "services/board_image.h"
+#include "services/github_release.h"
+#include "display_poll.h"
 #include "ui/menu_ui.h"
 #include "ui/ui.h"
 
@@ -28,51 +34,20 @@ namespace {
 bool begun = false;
 bool active = false;
 
-String cachedLatestVersion;
-String cachedDownloadUrl;
+github_release::Release cachedRelease;
+github_release::Release workerRelease;
+String workerError;
+String lastCheckError;
+std::atomic<uint8_t> checkState{0}; // idle, running, result ready
 bool forceAutoCheck = false;
 unsigned long lastAutoCheckMs = 0;
 unsigned long wifiConnectedSinceMs = 0;
 bool sawWifiConnected = false;
-
-// First poll shortly after WiFi is up; then hourly. Manifest hits GitHub Pages
-// (no API quota); the Releases API fallback is 1 req/hr, well under the
-// unauthenticated 60/hr GitHub limit even with a few panels on one IP.
 constexpr unsigned long kAutoCheckFirstDelayMs = 90UL * 1000UL;
 constexpr unsigned long kAutoCheckIntervalMs = 60UL * 60UL * 1000UL;
-// Attempts for a GitHub request. Connect failures and HTTP 502/503/504 are retried.
-constexpr int kConnectAttempts = 3;
-constexpr unsigned long kConnectRetryDelayMs = 1500;
-
-// releases/latest never returns a pre-release, so stable panels can't see betas.
+constexpr unsigned long kRetryIntervalMs = 15UL * 60UL * 1000UL;
 constexpr const char *kReleasesApiUrl =
     "https://api.github.com/repos/" PROJECT_GITHUB_REPO "/releases/latest";
-// Tag names only. The full releases list is large and GitHub often answers it
-// with HTTP 503, which made every beta check fail even when stable was fine.
-constexpr const char *kTagsApiUrl =
-    "https://api.github.com/repos/" PROJECT_GITHUB_REPO "/tags?per_page=30";
-constexpr const char *kReleaseTagApiPrefix =
-    "https://api.github.com/repos/" PROJECT_GITHUB_REPO "/releases/tags/";
-constexpr const char *kPagesBase =
-    "https://wolfrage76.github.io/Filaman-Digital-Swatches/";
-// Shared version stamp (always published). Board-specific manifests may lag.
-constexpr const char *kSharedManifestPath = "manifest-update.json";
-
-String pagesBoardManifestPath() {
-#if defined(BOARD_WAVESHARE_S3_LCD7B)
-  return "manifest-update-waveshare-s3-lcd7b.json";
-#elif defined(BOARD_WAVESHARE_S3_LCD7)
-  return "manifest-update-waveshare-s3-lcd7.json";
-#elif defined(BOARD_GUITION_JC4880)
-  return "manifest-update-guition-jc4880p443.json";
-#else
-  return "manifest-update.json";
-#endif
-}
-
-String pagesFirmwareUrl() {
-  return String(kPagesBase) + "firmware/" + BOARD_OTA_ASSET;
-}
 
 String cleanVersion(const String &v) {
   String s = v;
@@ -81,60 +56,6 @@ String cleanVersion(const String &v) {
     s.remove(0, 1);
   }
   return s;
-}
-
-// Discard unread response bytes so the next TLS request is not stuck.
-void drainHttp(HTTPClient &http) {
-  WiFiClient *stream = http.getStreamPtr();
-  if (!stream) {
-    return;
-  }
-  uint8_t sink[256];
-  unsigned long start = millis();
-  while (http.connected() && (millis() - start) < 2000) {
-    const int avail = stream->available();
-    if (avail <= 0) {
-      delay(2);
-      if (!stream->available()) {
-        break;
-      }
-      continue;
-    }
-    const int n = stream->readBytes(sink, avail > (int)sizeof(sink) ? sizeof(sink) : avail);
-    if (n <= 0) {
-      break;
-    }
-  }
-}
-
-// Fetch a tiny Pages JSON and read "version". Returns HTTP code (0 = connect fail).
-int fetchPagesVersion(const char *manifestPath, String &versionOut) {
-  versionOut = "";
-  WiFiClientSecure secure;
-  secure.setInsecure();
-  HTTPClient http;
-  http.setTimeout(10000);
-  http.setReuse(false);
-  http.setFollowRedirects(HTTPC_FORCE_FOLLOW_REDIRECTS);
-  const String url = String(kPagesBase) + manifestPath;
-  if (!http.begin(secure, url)) {
-    return 0;
-  }
-  http.addHeader("Cache-Control", "no-cache");
-  http.addHeader("Accept", "application/json");
-  const int code = http.GET();
-  if (code == 200) {
-    const String body = http.getString();
-    JsonDocument doc;
-    if (deserializeJson(doc, body) == DeserializationError::Ok) {
-      versionOut = cleanVersion(doc["version"] | "");
-    }
-  } else if (code > 0) {
-    // Board-specific manifests 404 until published; drain so TLS can be reused.
-    drainHttp(http);
-  }
-  http.end();
-  return code;
 }
 
 void parseVersionParts(const String &v, int parts[3]) {
@@ -180,168 +101,82 @@ int comparePrereleaseTags(const String &a, const String &b) {
   return 0;
 }
 
-// HTTP status, or 0 when the connection never opened. Body is set only on 200.
-// Connect failures and 502/503/504 are retried; those are the usual GitHub
-// hiccups on a laggy link.
-int githubGet(const String &url, String &bodyOut) {
-  bodyOut = "";
-  int code = 0;
-  for (int attempt = 0; attempt < kConnectAttempts; ++attempt) {
-    if (attempt > 0) {
-      delay(kConnectRetryDelayMs);
-    }
-    WiFiClientSecure secure;
-    secure.setInsecure();
-    HTTPClient http;
-    http.setTimeout(10000);
-    http.setReuse(false);
-    http.setFollowRedirects(HTTPC_FORCE_FOLLOW_REDIRECTS);
-    if (!http.begin(secure, url)) {
-      code = 0;
-      continue;
-    }
-    http.addHeader("User-Agent", String("DigitalSwatchSystem/") + BOARD_ID);
-    http.addHeader("Accept", "application/vnd.github+json");
-    code = http.GET();
-    if (code == 200) {
-      bodyOut = http.getString();
-      http.end();
-      return 200;
-    }
-    drainHttp(http);
-    http.end();
-    if (code > 0 && code != 502 && code != 503 && code != 504) {
-      return code;
-    }
+// Native client with ESP-IDF's trusted root bundle and hostname validation.
+// Never forward Spooly credentials or accept redirected metadata.
+class GithubHttp {
+public:
+  esp_http_client_handle_t h = nullptr;
+  String location;
+  ~GithubHttp() { close(); }
+  void close() { if (h) { esp_http_client_close(h); esp_http_client_cleanup(h); h=nullptr; } }
+  static esp_err_t event(esp_http_client_event_t *e) {
+    if (e->event_id==HTTP_EVENT_ON_HEADER && e->header_key && e->header_value &&
+        strcasecmp(e->header_key,"Location")==0 && strlen(e->header_value)<=8192)
+      static_cast<GithubHttp*>(e->user_data)->location=e->header_value;
+    return ESP_OK;
   }
-  return code;
+  int open(const char *url, const char *accept) {
+    close(); location="";
+    esp_http_client_config_t cfg{};
+    cfg.url=url; cfg.method=HTTP_METHOD_GET; cfg.transport_type=HTTP_TRANSPORT_OVER_SSL;
+    cfg.crt_bundle_attach=esp_crt_bundle_attach; cfg.skip_cert_common_name_check=false;
+    cfg.disable_auto_redirect=true; cfg.max_authorization_retries=-1;
+    cfg.timeout_ms=12000; cfg.buffer_size=4096; cfg.buffer_size_tx=1024;
+    cfg.event_handler=event; cfg.user_data=this; cfg.user_agent="SpoolyDigitalSwatch/7B";
+    h=esp_http_client_init(&cfg);
+    if(!h)return 0;
+    if(esp_http_client_set_header(h,"Accept",accept)!=ESP_OK ||
+       esp_http_client_set_header(h,"Accept-Encoding","identity")!=ESP_OK ||
+       esp_http_client_open(h,0)!=ESP_OK) return 0;
+    esp_http_client_fetch_headers(h);
+    return esp_http_client_get_status_code(h);
+  }
+};
+
+bool readRelease(github_release::Release &out, String &error) {
+#if !defined(BOARD_WAVESHARE_S3_LCD7B)
+  error="GitHub updates are available for 7B only"; return false;
+#else
+  if(WiFi.status()!=WL_CONNECTED){error="Wi-Fi not connected";return false;}
+  if(time(nullptr)<1704067200){error="Waiting for network time";return false;}
+  GithubHttp http;
+  int code=http.open(kReleasesApiUrl,"application/vnd.github+json");
+  if(code!=200){error=code?String("GitHub HTTP ")+code:String("GitHub HTTPS failed");return false;}
+  constexpr size_t limit=48*1024;
+  char *body=static_cast<char*>(heap_caps_malloc(limit+1,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT));
+  if(!body){error="Not enough memory for release check";return false;}
+  size_t used=0;
+  unsigned long start=millis();
+  while(used<limit && millis()-start<25000UL){
+    const int n=esp_http_client_read(http.h,body+used,static_cast<int>(min(size_t(4096),limit-used)));
+    if(n<=0)break;
+    used+=size_t(n);
+  }
+  const bool complete=esp_http_client_is_complete_data_received(http.h);
+  http.close();
+  if(!complete || !used || used>=limit){free(body);error="Release response incomplete or too large";return false;}
+  body[used]=0;
+  JsonDocument filter;
+  filter["tag_name"]=true; filter["draft"]=true; filter["prerelease"]=true;
+  filter["assets"][0]["name"]=true; filter["assets"][0]["browser_download_url"]=true;
+  filter["assets"][0]["size"]=true; filter["assets"][0]["digest"]=true; filter["assets"][0]["state"]=true;
+  JsonDocument doc;
+  const auto e=deserializeJson(doc,static_cast<const char*>(body),used,DeserializationOption::Filter(filter));
+  free(body);
+  if(e){error="GitHub release JSON invalid";return false;}
+  if(!github_release::parse(doc.as<JsonVariantConst>(),out)){
+    error="No verified 7B application image in latest release";return false;
+  }
+  error="";return true;
+#endif
 }
 
-void githubHttpError(int code, String &errorOut) {
-  errorOut = code <= 0 ? String("GitHub connection failed") : String("GitHub HTTP ") + code;
-}
-
-// Newest pre-release newer than `thanVersion` that carries this board's image.
-// An empty `thanVersion` accepts any pre-release. Returns false with an empty
-// error when no newer beta exists — the caller keeps the stable release.
-bool fetchNewerPrerelease(const String &thanVersion, String &versionOut, String &urlOut,
-                          String &errorOut) {
-  versionOut = "";
-  urlOut = "";
-  errorOut = "";
-  String body;
-  const int tagsCode = githubGet(kTagsApiUrl, body);
-  if (tagsCode != 200) {
-    githubHttpError(tagsCode, errorOut);
-    return false;
-  }
-  JsonDocument tagFilter;
-  tagFilter[0]["name"] = true;
-  JsonDocument tags;
-  if (deserializeJson(tags, body, DeserializationOption::Filter(tagFilter))) {
-    errorOut = "GitHub tags JSON parse failed";
-    return false;
-  }
-  String bestRaw;
-  String bestVer;
-  for (JsonObject tag : tags.as<JsonArray>()) {
-    const String raw = tag["name"] | "";
-    const String ver = cleanVersion(raw);
-    if (!ver.length() || !prereleaseTag(ver).length()) {
-      continue;
-    }
-    if (thanVersion.length() && ota_compare_versions(ver, thanVersion) <= 0) {
-      continue;
-    }
-    if (bestVer.length() && ota_compare_versions(ver, bestVer) <= 0) {
-      continue;
-    }
-    bestRaw = raw;
-    bestVer = ver;
-  }
-  if (!bestVer.length()) {
-    return false;
-  }
-
-  body = "";
-  const int relCode = githubGet(String(kReleaseTagApiPrefix) + bestRaw, body);
-  if (relCode == 404) {
-    return false;  // tag exists, but it was never published as a release
-  }
-  if (relCode != 200) {
-    githubHttpError(relCode, errorOut);
-    return false;
-  }
-  JsonDocument relFilter;
-  relFilter["tag_name"] = true;
-  relFilter["prerelease"] = true;
-  relFilter["draft"] = true;
-  relFilter["assets"][0]["name"] = true;
-  relFilter["assets"][0]["browser_download_url"] = true;
-  JsonDocument rel;
-  if (deserializeJson(rel, body, DeserializationOption::Filter(relFilter))) {
-    errorOut = "GitHub release JSON parse failed";
-    return false;
-  }
-  if (!(rel["prerelease"] | false) || (rel["draft"] | false)) {
-    return false;
-  }
-  const String ver = cleanVersion(rel["tag_name"] | bestVer);
-  for (JsonObject asset : rel["assets"].as<JsonArray>()) {
-    const String name = asset["name"] | "";
-    const String url = asset["browser_download_url"] | "";
-    if (url.length() && name == BOARD_OTA_ASSET) {
-      versionOut = ver;
-      urlOut = url;
-      return true;
-    }
-  }
-  device_logf("Beta v%s has no %s", ver.c_str(), BOARD_OTA_ASSET);
-  return false;
-}
-
-// GitHub release assets answer with a redirect to a signed URL on another
-// host. Following that inside one HTTPClient reuses the TLS client for the new
-// host, and the connect fails (-1). Read the Location here with its own
-// client and let the download open a fresh connection to it.
-String resolveGithubRedirect(const String &url) {
-  for (int attempt = 0; attempt < kConnectAttempts; ++attempt) {
-    if (attempt > 0) {
-      delay(kConnectRetryDelayMs);
-    }
-    WiFiClientSecure secure;
-    secure.setInsecure();
-    HTTPClient http;
-    http.setTimeout(10000);
-    http.setReuse(false);
-    http.setFollowRedirects(HTTPC_DISABLE_FOLLOW_REDIRECTS);
-    if (!http.begin(secure, url)) {
-      continue;
-    }
-    http.addHeader("User-Agent", String("DigitalSwatchSystem-") + BOARD_ID);
-    const char *keys[] = {"Location"};
-    http.collectHeaders(keys, 1);
-    const int code = http.GET();
-    const String location = http.header("Location");
-    http.end();
-    if (code >= 300 && code < 400 && location.startsWith("https://")) {
-      return location;
-    }
-    if (code > 0) {
-      device_logf("Download: GitHub answered %d, no redirect", code);
-      return url;
-    }
-    device_logf("Download: GitHub connect failed (%d)", code);
-  }
-  return url;
-}
-
-void rememberCheckResult(const String &ver, const String &url) {
-  cachedLatestVersion = ver;
-  cachedDownloadUrl = url;
-  lastAutoCheckMs = millis();
-  forceAutoCheck = false;
-  ui_refresh_update_badge();
+void checkTask(void *) {
+  workerRelease=github_release::Release{};
+  workerError="";
+  readRelease(workerRelease,workerError);
+  checkState.store(2,std::memory_order_release);
+  vTaskDelete(nullptr);
 }
 
 }  // namespace
@@ -442,288 +277,101 @@ int ota_compare_versions(const String &a, const String &b) {
 }
 
 bool ota_is_prerelease(const String &version) {
-  return prereleaseTag(version).length() > 0;
+  return !github_release::validTag(std::string("v")+cleanVersion(version).c_str()) &&
+         prereleaseTag(version).length() > 0;
 }
 
-bool ota_check_github_update(String &latestVersionOut, String &downloadUrlOut, String &errorOut) {
-  latestVersionOut = "";
-  downloadUrlOut = "";
-  errorOut = "Upstream updates disabled in HA edition; use local build.";
-  return false;
+bool ota_check_in_progress() { return forceAutoCheck || ota_network_busy(); }
+bool ota_network_busy() { return checkState.load(std::memory_order_acquire)!=0; }
+String ota_last_check_error() { return lastCheckError; }
 
-  if (WiFi.status() != WL_CONNECTED) {
-    errorOut = "WiFi not connected";
-    return false;
-  }
-
-  // 1. Shared Pages manifest first (always published). Board-specific files may
-  // 404 on Waveshare until dual-board Pages is pushed — never depend on them
-  // for the version stamp. Download URL still targets this board's asset name.
-  String ver;
-  int pagesCode = fetchPagesVersion(kSharedManifestPath, ver);
-  if (ver.length()) {
-    latestVersionOut = ver;
-    downloadUrlOut = pagesFirmwareUrl();
-  }
-
-  // Optional: board manifest may advertise a newer board-only build.
-  const String boardPath = pagesBoardManifestPath();
-  if (boardPath != kSharedManifestPath) {
-    String boardVer;
-    const int boardCode = fetchPagesVersion(boardPath.c_str(), boardVer);
-    if (boardVer.length() &&
-        (!latestVersionOut.length() || ota_compare_versions(boardVer, latestVersionOut) > 0)) {
-      latestVersionOut = boardVer;
-      downloadUrlOut = pagesFirmwareUrl();
-    }
-    if (boardCode > 0) {
-      pagesCode = boardCode;
-    }
-  }
-
-  // 2. Releases API only if Pages gave us nothing (saves heap on RGB boards).
-  if (!latestVersionOut.length()) {
-    WiFiClientSecure secure;
-    secure.setInsecure();
-    HTTPClient http;
-    http.setTimeout(10000);
-    http.setReuse(false);
-    http.setFollowRedirects(HTTPC_FORCE_FOLLOW_REDIRECTS);
-    if (http.begin(secure, kReleasesApiUrl)) {
-      http.addHeader("User-Agent", String("DigitalSwatchSystem/") + BOARD_ID);
-      http.addHeader("Accept", "application/vnd.github+json");
-      const int code = http.GET();
-      if (code == 200) {
-        const String body = http.getString();
-        JsonDocument filter;
-        filter["tag_name"] = true;
-        filter["assets"][0]["name"] = true;
-        filter["assets"][0]["browser_download_url"] = true;
-        JsonDocument doc;
-        if (deserializeJson(doc, body, DeserializationOption::Filter(filter)) ==
-            DeserializationError::Ok) {
-          const String relVer = cleanVersion(doc["tag_name"] | "");
-          if (relVer.length()) {
-            latestVersionOut = relVer;
-            downloadUrlOut = pagesFirmwareUrl();
-            for (JsonObject asset : doc["assets"].as<JsonArray>()) {
-              const String name = asset["name"] | "";
-              const String url = asset["browser_download_url"] | "";
-              if (url.length() && name == BOARD_OTA_ASSET) {
-                downloadUrlOut = url;
-                break;
-              }
-            }
-          } else {
-            errorOut = "GitHub release missing tag_name";
-          }
-        } else {
-          errorOut = "GitHub release JSON parse failed";
-        }
-      } else {
-        drainHttp(http);
-        errorOut = String("GitHub HTTP ") + code;
-        if (pagesCode > 0 && pagesCode != 200) {
-          errorOut += String(" (Pages HTTP ") + pagesCode + ")";
-        }
-      }
-      http.end();
-    } else {
-      errorOut = "GitHub connection failed";
-      if (pagesCode > 0 && pagesCode != 200) {
-        errorOut += String(" (Pages HTTP ") + pagesCode + ")";
-      }
-    }
-  }
-
-  // 3. Beta channel: a newer pre-release wins. No newer beta leaves the stable
-  // result alone, including when the beta lookup itself fails.
-  if (config().betaUpdates) {
-    String betaVer, betaUrl, betaErr;
-    if (fetchNewerPrerelease(latestVersionOut, betaVer, betaUrl, betaErr)) {
-      latestVersionOut = betaVer;
-      downloadUrlOut = betaUrl;
-      errorOut = "";
-    } else if (betaErr.length() && !latestVersionOut.length()) {
-      errorOut = betaErr;
-    } else if (betaErr.length()) {
-      device_logf("Beta check failed (%s); using stable v%s", betaErr.c_str(),
-                  latestVersionOut.c_str());
-    }
-  }
-
-  if (!latestVersionOut.length()) {
-    if (!errorOut.length()) {
-      errorOut = "Could not read version from GitHub";
-      if (pagesCode > 0 && pagesCode != 200) {
-        errorOut += String(" (Pages HTTP ") + pagesCode + ")";
-      }
-    }
-    device_logf("GitHub version check failed: %s", errorOut.c_str());
-    return false;
-  }
-
-  // Until renamed board assets are on Pages, CrowPanel can still fetch the
-  // legacy shared firmware.bin used by the published update manifest.
-#if !defined(BOARD_WAVESHARE_S3_LCD7) && !defined(BOARD_GUITION_JC4880)
-  // Betas exist only as GitHub release assets; Pages carries the stable image.
-  if (!ota_is_prerelease(latestVersionOut) && downloadUrlOut.endsWith(BOARD_OTA_ASSET)) {
-    downloadUrlOut = String(kPagesBase) + "firmware/firmware.bin";
-  }
-#endif
-
-  device_logf("GitHub version: v%s -> %s", latestVersionOut.c_str(), downloadUrlOut.c_str());
-  rememberCheckResult(latestVersionOut, downloadUrlOut);
-  return true;
-}
-
+// Downloads only the cached, validated exact application asset. An interrupted
+// or rejected download never activates the inactive partition.
 bool ota_install_github_update(const String &downloadUrl,
                                std::function<void(int pct)> onProgress,
                                String &errorOut) {
-  errorOut = "";
-  if (WiFi.status() != WL_CONNECTED) {
-    errorOut = "WiFi not connected";
-    return false;
+  errorOut="";
+  if(WiFi.status()!=WL_CONNECTED){errorOut="Wi-Fi not connected";return false;}
+  if(active || ota_network_busy() || !display_poll_network_idle()){
+    errorOut="Network busy; try again in a moment";return false;
   }
-
-  errorOut = "Upstream updates disabled in HA edition; use local build.";
-  return false;
-  String url = downloadUrl.length() ? downloadUrl : String(pagesFirmwareUrl());
-  active = true;
-  ui_set_connection_status("GitHub OTA...");
-  if (url.startsWith("https://github.com/")) {
-    url = resolveGithubRedirect(url);  // Pages URLs download directly, as before
+  if(time(nullptr)<1704067200){errorOut="Waiting for network time";return false;}
+  if(!ota_update_available() || downloadUrl!=cachedRelease.url.c_str()){
+    errorOut="Check for a newer verified 7B release first";return false;
   }
+  const auto release=cachedRelease;
+  const esp_partition_t *partition=esp_ota_get_next_update_partition(nullptr);
+  if(!partition || release.size>partition->size){errorOut="Image does not fit OTA partition";return false;}
+  if(!ota_display_begin()){errorOut="Another update is active";return false;}
 
-  WiFiClientSecure secure;
-  secure.setInsecure();
-  HTTPClient http;
-  http.setTimeout(20000);
-  http.setFollowRedirects(HTTPC_FORCE_FOLLOW_REDIRECTS);
-  http.useHTTP10(true);
+  GithubHttp http;
+  bool writing=false;
+  auto fail=[&](const String &reason){
+    if(writing)Update.abort();
+    http.close();errorOut=reason;ota_display_failed(reason);return false;
+  };
 
-  int code = -1;
-  for (int attempt = 0; attempt < kConnectAttempts && code < 0; ++attempt) {
-    if (attempt > 0) {
-      http.end();
-      device_logf("Download: connect failed (%d), retrying", code);
-      delay(kConnectRetryDelayMs);
-    }
-    if (!http.begin(secure, url)) {
-      active = false;
-      errorOut = "HTTP begin failed";
-      return false;
-    }
-    http.addHeader("User-Agent", String("DigitalSwatchSystem-") + BOARD_ID);
-    code = http.GET();
+  String url=release.url.c_str();
+  int code=0;
+  // GitHub's signed asset URLs use separate TLS connections; never follow to
+  // an arbitrary host. Do not log signed URLs or send any API credentials.
+  for(int hop=0;hop<3;++hop){
+    code=http.open(url.c_str(),"application/octet-stream");
+    if(code==200)break;
+    if(code!=301&&code!=302&&code!=303&&code!=307&&code!=308)
+      return fail(code?String("Firmware HTTP ")+code:String("Firmware HTTPS failed"));
+    const String next=http.location;
+    http.close();
+    if(!github_release::assetRedirect(next.c_str()))return fail("Untrusted firmware redirect");
+    url=next;
   }
-  if (code != 200) {
-    http.end();
-    active = false;
-    errorOut = String("Download HTTP ") + code;
-    return false;
-  }
-
-  const int totalLen = http.getSize();
-  if (totalLen > 0 && totalLen < 200000) {
-    http.end();
-    active = false;
-    errorOut = "Invalid firmware size";
-    return false;
-  }
-
-  // Halve the pixel clock before the first erase. The progress paint (or the
-  // short wait) lets one VSYNC apply it. Octal PSRAM and flash share a bus;
-  // a full-rate scan shifts lines on the 7" CrowPanel for the whole write.
-  panelSetUpdateMode(true);
-  if (onProgress) {
-    onProgress(0);
-  }
-  delay(80);  // one or two frames, so VSYNC applies the slower clock before the erase
-
-  if (!Update.begin(totalLen > 0 ? static_cast<size_t>(totalLen) : UPDATE_SIZE_UNKNOWN, U_FLASH)) {
-    panelSetUpdateMode(false);
-    http.end();
-    active = false;
-    errorOut = String("Update.begin: ") + Update.errorString();
-    return false;
-  }
-
+  if(code!=200)return fail("Firmware redirect limit");
+  const int64_t advertised=esp_http_client_get_content_length(http.h);
+  if(!esp_http_client_is_chunked_response(http.h) && advertised>=0 && static_cast<size_t>(advertised)!=release.size)
+    return fail("Firmware length does not match release");
+  if(!Update.begin(release.size,U_FLASH))return fail(String("Flash begin: ")+Update.errorString());
+  writing=true;
   boardImageScanBegin();
-  WiFiClient *stream = http.getStreamPtr();
+  mbedtls_sha256_context hash;
+  mbedtls_sha256_init(&hash);
+  bool hashOk=mbedtls_sha256_starts(&hash,0)==0;
+  size_t written=0;
   uint8_t buf[2048];
-  size_t written = 0;
-  int lastPct = 0;
-  unsigned long lastDataMs = millis();
-
-  while (http.connected() && (totalLen <= 0 || written < static_cast<size_t>(totalLen))) {
-    const size_t avail = stream->available();
-    if (avail > 0) {
-      const size_t toRead = avail > sizeof(buf) ? sizeof(buf) : avail;
-      const int readBytes = stream->readBytes(buf, toRead);
-      if (readBytes > 0) {
-        boardImageScanFeed(buf, static_cast<size_t>(readBytes));
-        if (Update.write(buf, static_cast<size_t>(readBytes)) != static_cast<size_t>(readBytes)) {
-          Update.abort();
-          http.end();
-          panelSetUpdateMode(false);
-          active = false;
-          errorOut = String("Flash write: ") + Update.errorString();
-          return false;
-        }
-        written += static_cast<size_t>(readBytes);
-        lastDataMs = millis();
-        if (totalLen > 0 && onProgress) {
-          const int pct = static_cast<int>((written * 100ULL) / static_cast<size_t>(totalLen));
-          if (pct >= lastPct + 5 || pct == 100) {
-            lastPct = pct;
-            onProgress(pct);
-          }
-        }
-      }
-    } else {
-      if (millis() - lastDataMs > 15000) {
-        Update.abort();
-        http.end();
-        panelSetUpdateMode(false);
-        active = false;
-        errorOut = "Download timed out";
-        return false;
-      }
-      delay(2);
+  unsigned long started=millis();
+  while(hashOk && written<release.size && millis()-started<300000UL){
+    const int n=esp_http_client_read(http.h,reinterpret_cast<char*>(buf),
+                    static_cast<int>(min(sizeof(buf),release.size-written)));
+    if(n<=0)break;
+    if(!written && buf[0]!=0xe9){mbedtls_sha256_free(&hash);return fail("Not an ESP application image");}
+    hashOk=mbedtls_sha256_update(&hash,buf,n)==0;
+    if(!hashOk)break;
+    boardImageScanFeed(buf,n);
+    if(Update.write(buf,n)!=size_t(n)){
+      mbedtls_sha256_free(&hash);return fail(String("Flash write: ")+Update.errorString());
     }
+    written+=size_t(n);
+    ota_display_progress(written,release.size);
+    if(onProgress)onProgress(int(written*100ULL/release.size));
     yield();
   }
-
-  http.end();
-
-  if (written < 200000) {
-    Update.abort();
-    panelSetUpdateMode(false);
-    active = false;
-    errorOut = "Download incomplete";
-    return false;
+  // If the response is chunked, read final framing; extra body data is invalid.
+  bool complete=esp_http_client_is_complete_data_received(http.h);
+  if(written==release.size && !complete){
+    char extra;int n=esp_http_client_read(http.h,&extra,1);
+    complete=n==0 && esp_http_client_is_complete_data_received(http.h);
   }
-
-  if (!boardImageScanAccepts()) {
-    Update.abort();
-    panelSetUpdateMode(false);
-    active = false;
-    errorOut = String("Wrong board image (need ") + BOARD_OTA_ASSET + ")";
-    return false;
-  }
-
-  if (!Update.end(true) || !Update.isFinished()) {
-    panelSetUpdateMode(false);
-    active = false;
-    errorOut = String("Verify failed: ") + Update.errorString();
-    return false;
-  }
-
-  if (onProgress) {
-    onProgress(100);
-  }
-  ui_set_connection_status("OTA done, rebooting");
+  uint8_t digest[32]{};
+  hashOk=hashOk && mbedtls_sha256_finish(&hash,digest)==0;
+  mbedtls_sha256_free(&hash);
+  http.close();
+  if(written!=release.size || !complete)return fail("Firmware download incomplete or extra bytes");
+  if(!hashOk || memcmp(digest,release.sha256,32)!=0)return fail("Firmware SHA-256 mismatch");
+  if(!boardImageScanAccepts())return fail("Wrong board image");
+  ota_display_verifying();
+  if(!Update.end(false) || !Update.isFinished())return fail(String("Flash verification: ")+Update.errorString());
+  // Boot-partition wrapper stops LCD scanout. Caller must reboot without drawing.
+  writing=false;
+  device_log("GitHub OTA: verified SHA-256 and board; restarting");
   return true;
 }
 
@@ -762,7 +410,7 @@ void ota_begin() {
 }
 
 void ota_loop() {
-  if (!begun) {
+  if (!begun || ota_network_busy()) {
     return;
   }
   ArduinoOTA.handle();
@@ -804,59 +452,62 @@ bool ota_is_active() {
 }
 
 bool ota_update_available() {
-  return cachedLatestVersion.length() > 0 &&
-         ota_compare_versions(cachedLatestVersion, FIRMWARE_VERSION) > 0;
+  return cachedRelease.size>0 && ota_compare_versions(cachedRelease.version.c_str(),FIRMWARE_VERSION)>0;
 }
-
-String ota_cached_latest_version() { return cachedLatestVersion; }
-
-String ota_cached_download_url() { return cachedDownloadUrl; }
-
+String ota_cached_latest_version() { return cachedRelease.version.c_str(); }
+String ota_cached_download_url() { return cachedRelease.url.c_str(); }
 void ota_forget_latest() {
-  cachedLatestVersion = "";
-  cachedDownloadUrl = "";
+  cachedRelease=github_release::Release{};
   ui_refresh_update_badge();
 }
-
-void ota_auto_check_request_now() { forceAutoCheck = true; }
+void ota_auto_check_request_now() { forceAutoCheck=true; lastCheckError=""; }
 
 void ota_auto_check_loop() {
-  if (!config().autoCheckUpdates) {
-    forceAutoCheck = false;
-    return;
-  }
-  if (WiFi.status() != WL_CONNECTED || active) {
-    sawWifiConnected = false;
-    wifiConnectedSinceMs = 0;
-    return;
-  }
-  if (!sawWifiConnected) {
-    sawWifiConnected = true;
-    wifiConnectedSinceMs = millis();
-  }
-  // Avoid freezing the open menu during a multi-second HTTPS fetch.
-  if (menu_is_open() && !forceAutoCheck) {
-    return;
-  }
-
-  const unsigned long now = millis();
-  if (!forceAutoCheck) {
-    if (lastAutoCheckMs == 0) {
-      if (now - wifiConnectedSinceMs < kAutoCheckFirstDelayMs) {
-        return;
-      }
-    } else if (now - lastAutoCheckMs < kAutoCheckIntervalMs) {
-      return;
+  if(checkState.load(std::memory_order_acquire)==2){
+    if(workerError.length()){
+      lastCheckError=workerError;
+      device_logf("GitHub check: %s",lastCheckError.c_str());
+      // Reject a successful but incompatible release immediately; on transient
+      // network failure keep the last verified notification for the user.
+      if(lastCheckError=="No verified 7B application image in latest release")ota_forget_latest();
+    }else{
+      cachedRelease=workerRelease;
+      lastCheckError="";
+      device_logf("GitHub latest v%s (%s)",cachedRelease.version.c_str(),ota_update_available()?"update available":"current");
     }
+    workerRelease=github_release::Release{};
+    workerError="";
+    checkState.store(0,std::memory_order_release);
+    ui_refresh_update_badge();
+    menu_refresh_update_status();
   }
-
-  forceAutoCheck = false;
-  lastAutoCheckMs = now;
-  String ver, url, err;
-  if (ota_check_github_update(ver, url, err)) {
-    device_logf("Auto update check: latest v%s (%s)", ver.c_str(),
-                ota_update_available() ? "newer available" : "up to date");
-  } else {
-    device_logf("Auto update check failed: %s", err.c_str());
+  if(active || ota_network_busy())return;
+  if(WiFi.status()!=WL_CONNECTED){
+    sawWifiConnected=false;wifiConnectedSinceMs=0;
+    if(forceAutoCheck){forceAutoCheck=false;lastCheckError="Wi-Fi not connected";menu_refresh_update_status();}
+    return;
+  }
+  if(!sawWifiConnected){sawWifiConnected=true;wifiConnectedSinceMs=millis();}
+  if(!forceAutoCheck){
+    if(!config().autoCheckUpdates || menu_is_open())return;
+    const auto now=millis();
+    if(!lastAutoCheckMs){
+      if(now-wifiConnectedSinceMs<kAutoCheckFirstDelayMs)return;
+    }else if(now-lastAutoCheckMs<(lastCheckError.length()?kRetryIntervalMs:kAutoCheckIntervalMs))return;
+  }
+  if(!display_poll_network_idle())return; // don't overlap Spooly TLS or assignment writes
+  if(time(nullptr)<1704067200){
+    if(forceAutoCheck){forceAutoCheck=false; lastCheckError="Waiting for network time";menu_refresh_update_status();}
+    return;
+  }
+  if(ESP.getFreeHeap()<48000 || heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT)<18000){
+    if(forceAutoCheck){forceAutoCheck=false;lastCheckError="Not enough free memory; retry later";menu_refresh_update_status();}
+    return;
+  }
+  forceAutoCheck=false;lastAutoCheckMs=millis();lastCheckError="";
+  checkState.store(1,std::memory_order_release);
+  if(xTaskCreatePinnedToCore(checkTask,"github",12288,nullptr,1,nullptr,0)!=pdPASS){
+    checkState.store(0,std::memory_order_release);
+    lastCheckError="Update check task could not start";menu_refresh_update_status();
   }
 }

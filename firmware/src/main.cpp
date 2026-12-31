@@ -600,9 +600,9 @@ void loop() {
   wifi_setup_loop();
   c6_update_loop();
   mdns_sync_state();
+  ota_auto_check_loop();
   if (WiFi.status() == WL_CONNECTED) {
     ota_loop();
-    ota_auto_check_loop();
     ota_install_stamp_loop();
     web_portal_loop();
     if (!ota_is_active()) {

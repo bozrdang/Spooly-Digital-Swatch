@@ -1,6 +1,13 @@
 # Changelog
 
-All versions below use the `0.24.1-ha.N` version series. **Current release: v0.24.1-ha.38 for Waveshare 7B.** Historical entries describe the firmware at the time of each change, not current installation guidance or guarantees about current behavior. Earlier binaries are not included in this repository; the previous Markdown notes remain available in Git history. For current installation and updates see [INSTALLATION.md](INSTALLATION.md).
+All versions below use the `0.24.1-ha.N` version series. **Current release: v0.24.1-ha.39 for Waveshare 7B.** Historical entries describe the firmware at the time of each change, not current installation guidance or guarantees about current behavior. Older published releases remain available; the previous Markdown notes remain available in Git history. For current installation and updates see [INSTALLATION.md](INSTALLATION.md).
+
+## Changes in ha.39 (verified GitHub updates and notification)
+- Automatically check this repository for a newer official Waveshare 7B release after Wi-Fi and clock synchronization, then hourly; failures retry after 15 minutes. Checks run separately from printer data requests and do not install anything automatically.
+- An orange Update available indicator in AMS View opens a version review page. Installation requires a second confirmation. The existing update progress screen and settings retention are preserved.
+- Validate HTTPS certificates and hostnames, exact 7B application asset and allowed download origins, image size, SHA-256 digest and board marker before activation.
+- Auto-check is enabled by default and can be turned off in the update menu. Manual web uploads remain supported. No upstream or beta firmware is offered.
+- Older firmware requires one manual application update to ha.39. Native tests and 7B compilation passed; live-panel download/installation still needs hardware validation.
 
 ## Changes in ha.38 (italic colors, demo mode, sleep timer order)
 - Keep the approved quarter-height color swatches and quiet unassigned cards.
@@ -289,6 +296,7 @@ backlight, fixed pages, and dedicated update display are retained.
 - Added a read-only HA Spooly sensor snapshot and Waveshare firmware build with REST access; preserved the upstream GPL license.
 
 ## Validation
+- For ha.39: 7B build, release metadata validation, native update notification/menu tests, and image/checksum verification. [Published checksums](releases/v0.24.1-ha.39/SHA256SUMS). Physical network and OTA testing is pending.
 - For ha.38: full PlatformIO 7B build succeeded, the merged factory and application images were checked, and native demo/layout/reuse tests passed. [Published image checksums](releases/v0.24.1-ha.38/SHA256SUMS).
 - Earlier native checks covered snapshot mapping, H3C mapping, API responses and stale identities, adaptive widget geometry, assignment/storage, keyboard/pagination, white balance, display-control behavior, simulated expander protocol, and update screen.
 - Native tests model the firmware and simulated data, not actual LCD timing, physical touch, live API writes, or a full Home Assistant deployment. Physical hardware testing of the latest changes remains pending.

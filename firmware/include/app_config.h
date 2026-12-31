@@ -41,7 +41,7 @@ struct AppConfig {
   int idleReturnSec = 60;           // 0 (off), 60, 180
   bool displayFlipped = false;      // rotate the picture and touch 180 degrees
   String displayTimezone;
-  bool autoCheckUpdates = false;    // periodically poll GitHub for newer firmware
+  bool autoCheckUpdates = true;    // periodically poll GitHub for newer firmware
   bool betaUpdates = false;         // also offer GitHub pre-releases (beta channel)
 
   void load();               // read all fields from NVS (macro = default)

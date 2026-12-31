@@ -66,15 +66,47 @@ int main(){
   lv_init();static lv_disp_draw_buf_t draw;lv_disp_draw_buf_init(&draw,pixels,nullptr,W*24);
   static lv_disp_drv_t drv;lv_disp_drv_init(&drv);drv.hor_res=W;drv.ver_res=H;drv.draw_buf=&draw;drv.flush_cb=flush;lv_disp_drv_register(&drv);
   static_assert(ui_palette::COL_BG==0, "black page background");
+  // Actual orange header chip uses a normal flex item so it doesn't replace
+  // the hamburger or overlap neighboring controls; clicking only opens review.
+  auto *row=lv_obj_create(lv_scr_act());
+  lv_obj_remove_style_all(row);lv_obj_set_size(row,46,44);lv_obj_set_style_pad_right(row,2,0);
+  lv_obj_set_flex_flow(row,LV_FLEX_FLOW_ROW);lv_obj_set_flex_align(row,LV_FLEX_ALIGN_END,LV_FLEX_ALIGN_CENTER,LV_FLEX_ALIGN_CENTER);
+  auto *hamb=lv_btn_create(row);lv_obj_set_size(hamb,44,36);
+  notice_test::makeChip(row);lv_obj_update_layout(lv_scr_act());
+  auto *notice=notice_test::menuUpdateBadge;
+  assert(lv_obj_has_flag(notice,LV_OBJ_FLAG_HIDDEN));
+  const auto oldWidth=lv_obj_get_width(row);
+  mockUpdateAvailable=true;notice_test::ui_refresh_update_badge();lv_obj_update_layout(lv_scr_act());
+  assert(lv_obj_get_width(row)>oldWidth&&contained(row,notice)&&contained(row,hamb));
+  lv_area_t nr,hr;lv_obj_get_coords(notice,&nr);lv_obj_get_coords(hamb,&hr);
+  assert(nr.x2<hr.x1&&contained(notice,lv_obj_get_child(notice,0)));
+  click(notice);assert(notice_test::reviewClicks==1&&installAttempts==0);
+  mockUpdateAvailable=false;notice_test::ui_refresh_update_badge();lv_obj_update_layout(lv_scr_act());
+  assert(lv_obj_get_width(row)==oldWidth&&lv_obj_has_flag(notice,LV_OBJ_FLAG_HIDDEN)&&contained(row,hamb));
+  lv_obj_del(row);
   menu_test::menu_begin();menu_test::menu_open();
   assert(lv_obj_get_style_bg_color(menu_test::overlay,0).full==lv_color_hex(0).full);
   assert(lv_obj_get_style_bg_opa(menu_test::overlay,0)==LV_OPA_COVER);
+  // Real firmware Update page; absent/newer/checking and explicit confirmation.
+  menu_test::menu_open_update();checkDeck("Update not checked");
+  auto *install=lv_obj_get_child(menu_test::menuPages.pages[0],2);
+  assert(lv_obj_has_state(install,LV_STATE_DISABLED));
+  mockCheckPending=true;menu_test::menu_refresh_update_status();
+  assert(lv_obj_has_state(lv_obj_get_child(menu_test::menuPages.pages[0],1),LV_STATE_DISABLED));
+  mockCheckPending=false;mockUpdateAvailable=true;menu_test::menu_refresh_update_status();
+  checkDeck("Update available");
+  install=lv_obj_get_child(menu_test::menuPages.pages[0],2);
+  assert(!lv_obj_has_state(install,LV_STATE_DISABLED));
+  click(install);assert(installAttempts==0);
+  assert(menu_test::confirmInstallVersion=="0.24.1-ha.40");
+  click(install);assert(installAttempts==1);
+  menu_test::menu_close();menu_test::menu_open();mockUpdateAvailable=false;
   menu_test::showDisplay();checkDeck("Display");capture("display-page1.ppm");
   click(menu_test::menuPages.nav.next);capture("display-page2.ppm");
   auto openBalance = [](){
     auto &deck=menu_test::menuPages;
     assert(deck.current==1);
-    click(lv_obj_get_child(deck.pages[1],1));
+    click(lv_obj_get_child(deck.pages[1],lv_obj_get_child_cnt(deck.pages[1])-1));
     assert(menu_test::pane==menu_test::Pane::WhiteBalance);
     checkRows(menu_test::menuPages.pages[0],"White balance");
   };

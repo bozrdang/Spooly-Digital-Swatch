@@ -3701,7 +3701,7 @@ void ui_begin() {
   headerLogo=createSpoolyLogo(headerCenter);
   lv_obj_t *headerRight = lv_obj_create(headerBar);
   lv_obj_remove_style_all(headerRight);
-  lv_obj_set_size(headerRight, LV_SIZE_CONTENT, 44);
+  lv_obj_set_size(headerRight, 46, 44);
   lv_obj_set_flex_flow(headerRight, LV_FLEX_FLOW_ROW);
   lv_obj_set_flex_align(headerRight, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
   lv_obj_set_style_pad_right(headerRight, 2, 0);
@@ -3716,7 +3716,7 @@ void ui_begin() {
   lv_obj_set_style_radius(menuBtn, 8, 0);
   lv_obj_set_style_shadow_width(menuBtn, 0, 0);
   lv_obj_set_style_pad_all(menuBtn, 0, 0);
-  lv_obj_set_ext_click_area(menuBtn, 20);
+  lv_obj_set_ext_click_area(menuBtn, 6);
   lv_obj_add_event_cb(menuBtn, menuEvent, LV_EVENT_CLICKED, nullptr);
   for(int i=0;i<3;i++) {
     auto* line=lv_obj_create(menuBtn);lv_obj_remove_style_all(line);
@@ -3725,15 +3725,26 @@ void ui_begin() {
     lv_obj_set_style_radius(line,1,0);lv_obj_clear_flag(line,LV_OBJ_FLAG_CLICKABLE|LV_OBJ_FLAG_SCROLLABLE);
   }
 
-  menuUpdateBadge = lv_obj_create(menuBtn);
+  // Visible only after a verified newer 7B release is found. A tap opens
+  // the review page, never starts flashing. Move before hamburger in flex row.
+  lv_obj_set_style_pad_column(headerRight,8,0);
+  menuUpdateBadge = lv_btn_create(headerRight);
   lv_obj_remove_style_all(menuUpdateBadge);
-  lv_obj_set_size(menuUpdateBadge, 10, 10);
-  lv_obj_set_style_radius(menuUpdateBadge, LV_RADIUS_CIRCLE, 0);
-  lv_obj_set_style_bg_color(menuUpdateBadge, lv_color_hex(COL_ACCENT), 0);
+  lv_obj_set_size(menuUpdateBadge, SCREEN_WIDTH>=1000 ? 156 : 118, 36);
+  lv_obj_set_style_radius(menuUpdateBadge, 8, 0);
+  lv_obj_set_style_bg_color(menuUpdateBadge, lv_color_hex(COL_INSET), 0);
   lv_obj_set_style_bg_opa(menuUpdateBadge, LV_OPA_COVER, 0);
-  lv_obj_set_style_border_width(menuUpdateBadge, 0, 0);
-  lv_obj_clear_flag(menuUpdateBadge, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
-  lv_obj_align(menuUpdateBadge, LV_ALIGN_TOP_RIGHT, -5, 4);
+  lv_obj_set_style_border_width(menuUpdateBadge, 1, 0);
+  lv_obj_set_style_border_color(menuUpdateBadge, lv_color_hex(COL_ORANGE), 0);
+  lv_obj_set_style_pad_all(menuUpdateBadge,0,0);
+  lv_obj_clear_flag(menuUpdateBadge, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_add_event_cb(menuUpdateBadge,versionEvent,LV_EVENT_CLICKED,nullptr);
+  lv_obj_t *updateLabel=lv_label_create(menuUpdateBadge);
+  lv_obj_set_style_text_color(updateLabel,lv_color_hex(COL_ORANGE),0);
+  lv_obj_set_style_text_font(updateLabel,SCREEN_WIDTH>=1000?&lv_font_montserrat_14:&lv_font_montserrat_12,0);
+  lv_label_set_text(updateLabel, SCREEN_WIDTH>=1000?LV_SYMBOL_DOWNLOAD "  Update available":LV_SYMBOL_DOWNLOAD "  Update");
+  lv_obj_center(updateLabel);
+  lv_obj_move_to_index(menuUpdateBadge,0);
   lv_obj_add_flag(menuUpdateBadge, LV_OBJ_FLAG_HIDDEN);
 
   alertBanner = lv_obj_create(root);
@@ -4096,7 +4107,11 @@ void ui_refresh_update_badge() {
   if (!menuUpdateBadge) {
     return;
   }
-  const bool show = config().autoCheckUpdates && ota_update_available();
+  const bool show = ota_update_available();
+  lv_obj_t *right = lv_obj_get_parent(menuUpdateBadge);
+  // LVGL content sizing + END-aligned flex may under-measure a newly
+  // revealed child. Reserve its exact width, including the gap/padding.
+  lv_obj_set_width(right, show ? 46 + 8 + (SCREEN_WIDTH>=1000 ? 156 : 118) : 46);
   if (show) {
     lv_obj_clear_flag(menuUpdateBadge, LV_OBJ_FLAG_HIDDEN);
   } else {
