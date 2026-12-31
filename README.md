@@ -17,9 +17,9 @@ An independent, Spooly-connected fork of [Filaman Digital Swatches](https://gith
 
 | File | Use |
 | --- | --- |
-| [Factory firmware](releases/v0.24.1-ha.38/factory-waveshare-7b-spooly-ha.38.bin) | First installation on a stock 7B over USB at offset `0x0` |
-| [Application firmware](releases/v0.24.1-ha.38/firmware-waveshare-7b-spooly-ha.38.bin) | Update an already running 7B via its local web console |
-| [SHA-256 checksums](releases/v0.24.1-ha.38/SHA256SUMS) | Verify the downloaded images |
+| [Factory firmware](https://github.com/bozrdang/Spooly-Digital-Swatch/releases/download/v0.24.1-ha.38/factory-waveshare-7b-spooly-ha.38.bin) | First installation on a stock 7B over USB at offset `0x0` |
+| [Application firmware](https://github.com/bozrdang/Spooly-Digital-Swatch/releases/download/v0.24.1-ha.38/firmware-waveshare-7b-spooly-ha.38.bin) | Update an already running 7B via its local web console |
+| [SHA-256 checksums](https://github.com/bozrdang/Spooly-Digital-Swatch/releases/download/v0.24.1-ha.38/SHA256SUMS) | Verify the downloaded images |
 
 **Do not cross-flash** the 800 × 480 Waveshare 7 and the 1024 × 600 Waveshare 7B. Current releases target the 7B only.
 
