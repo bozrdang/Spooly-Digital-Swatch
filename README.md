@@ -1,37 +1,41 @@
 # Spooly Digital Swatch
 
-An independent, Spooly-connected fork of [Filaman Digital Swatches](https://github.com/wolfrage76/Filaman-Digital-Swatches), designed for the Waveshare ESP32-S3-Touch-LCD-7B (1024 × 600).
+An independent, Spooly-connected fork of [Filaman Digital Swatches](https://github.com/wolfrage76/Filaman-Digital-Swatches) for the **Waveshare ESP32-S3-Touch-LCD-7B** (1024 × 600, 16 MB flash, 8 MB PSRAM).
 
-**Current release: v0.24.1-ha.38.** The factory flash image and application-only update are in [firmware downloads](releases/v0.24.1-ha.38/). Choose the image for the 7B only.
+**Current firmware: v0.24.1-ha.38** · [Firmware downloads](releases/v0.24.1-ha.38/) · [Installation instructions](INSTALLATION.md)
 
 ## Features
 
-- Direct Spooly.eu integration — no MQTT broker, Bambuddy, Home Assistant, or printer LAN-only mode required.
-- Adaptive 1–9 slot displays, including the H3C staggered 9-slot layout.
-- Filament colors, material types, manufacturer logos, remaining amounts, and active printing indicators.
-- Spool assignment and storage locations (requires suitable Spooly API permissions).
-- Paged menus, demo mode, display sleep and white-balance settings.
-- Optional Home Assistant integration and display-only control.
+- Direct [Spooly.eu](https://spooly.eu) integration; no Home Assistant, MQTT broker, Bambuddy, Spoolman or printer LAN-only mode required.
+- Adaptive 1–9 slot displays, with the H3C's four centered even-numbered slots behind the five odd-numbered slots.
+- Filament color swatches, bold material names, italic color names, 32 monochrome manufacturer logos, remaining weight and percentage, and active printing indicators.
+- Spool assignment, unassignment and storage-location selection with suitable Spooly API permissions.
+- Paged menus, a demonstration mode, adjustable white balance and independent display sleep timers.
+- Optional Home Assistant discovery and display-only control.
 
-## Installation
+## Get started
 
-- **New 7B:** flash the factory image at address `0x0` over USB. Do not use it for a web firmware update.
-- **Existing 7B:** use the application-only image in the panel's web configuration Firmware tab. Do not erase flash or select a factory image for this update.
-- Configure Wi-Fi and choose Spooly Direct in the data-source settings. Enter your own API key in the panel, never in this repository.
-- See [setup](SETUP.md), [Spooly Direct](SPOOLY-DIRECT.md), [release notes](WAVESHARE-7B-RELEASE.md), and [display control](DISPLAY-CONTROL.md) for details.
+| File | Use |
+| --- | --- |
+| [Factory firmware](releases/v0.24.1-ha.38/factory-waveshare-7b-spooly-ha.38.bin) | First installation on a stock 7B over USB at offset `0x0` |
+| [Application firmware](releases/v0.24.1-ha.38/firmware-waveshare-7b-spooly-ha.38.bin) | Update an already running 7B via its local web console |
+| [SHA-256 checksums](releases/v0.24.1-ha.38/SHA256SUMS) | Verify the downloaded images |
 
-## Building
+**Do not cross-flash** the 800 × 480 Waveshare 7 and the 1024 × 600 Waveshare 7B. Current releases target the 7B only.
 
-Install Python and PlatformIO, then from the repository root run:
+1. Follow [INSTALLATION.md](INSTALLATION.md) to flash or update your panel.
+2. Join Wi-Fi and select Spooly Direct as the data source.
+3. Enter your own Spooly API key on the panel; never commit credentials.
 
-```sh
-pio run -d firmware -e waveshare-s3-lcd7b
-```
+## Documentation
 
-The application image is written to `firmware/.pio/build/waveshare-s3-lcd7b/firmware.bin`. The original 800×480 board source is retained for reference, but current releases target the 7B only.
+- [INSTALLATION.md](INSTALLATION.md) — first flash, configuration, assignment, troubleshooting, and compiling from source.
+- [CHANGELOG.md](CHANGELOG.md) — changes by version and validation history.
+- [HOME_ASSISTANT.md](HOME_ASSISTANT.md) — optional discovery, display automations, and HA data-source setup.
+- [UPSTREAM_README.md](UPSTREAM_README.md) — original Filaman project documentation for reference, not installation instructions for this fork.
 
-The upstream automatic updater remains disabled in this fork to avoid accidentally installing incompatible upstream images. Use the verified application binaries from this repository for manual firmware updates.
+Built-in upstream automatic updates remain disabled to avoid accidentally installing incompatible images. Use the local web updater and this project's application images.
 
 ## License and attribution
 
-Based on Filaman Digital Swatches commit `9fea7b059efae7ba3ff97bb8226e001d35fd4cd2`. Original upstream license, attribution and documentation are preserved in [LICENSE](LICENSE) and [UPSTREAM_README.md](UPSTREAM_README.md). Manufacturer marks remain the property of their respective owners. This is an independent community project, not an official Spooly or Waveshare product.
+Based on Filaman Digital Swatches commit `9fea7b059efae7ba3ff97bb8226e001d35fd4cd2`. The original [LICENSE](LICENSE), upstream documentation and attribution are retained. Font licenses and [manufacturer logo sources](assets/manufacturer-logos/SOURCES.md) are kept alongside their assets. Manufacturer marks belong to their respective owners. This is an independent community project, not an official Spooly or Waveshare product.

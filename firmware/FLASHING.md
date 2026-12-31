@@ -1,4 +1,4 @@
-> **Type B (1024x600) HA edition:** see [WAVESHARE-7B-RELEASE.md](../WAVESHARE-7B-RELEASE.md). First-time flashing uses the matching merged 7B factory image.
+> **Type B (1024x600) HA edition:** see [INSTALLATION.md](../INSTALLATION.md). First-time flashing uses the matching merged 7B factory image.
 
 > **Upstream reference only:** for the HA edition use the main README. The public web flasher and GitHub OTA updates install stock firmware; do not use them for this integration.
 

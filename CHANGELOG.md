@@ -1,13 +1,7 @@
-# Waveshare 7 / 7B support — 0.24.1-ha.38
+# Changelog
 
-Two independent builds from one source tree:
+All versions below use the `0.24.1-ha.N` version series. **Current release: v0.24.1-ha.38 for Waveshare 7B.** Historical entries describe the firmware at the time of each change, not current installation guidance or guarantees about current behavior. Earlier binaries are not included in this repository; the previous Markdown notes remain available in Git history. For current installation and updates see [INSTALLATION.md](INSTALLATION.md).
 
-| Board | PlatformIO environment | Native resolution |
-| --- | --- | --- |
-| ESP32-S3-Touch-LCD-7 | waveshare-s3-lcd7 | 800 × 480 |
-| ESP32-S3-Touch-LCD-7B | waveshare-s3-lcd7b | 1024 × 600 |
-
-Do not cross-flash. The board markers differ; the existing web upload checks them.
 ## Changes in ha.38 (italic colors, demo mode, sleep timer order)
 - Keep the approved quarter-height color swatches and quiet unassigned cards.
   Assigned color names use Montserrat Regular Italic (16/18 px); non-ASCII
@@ -251,38 +245,51 @@ framebuffer needs 1,228,800 bytes of PSRAM, compared to 768,000 on the 7.
 The direct Spooly integration, assignments, storage, mDNS discovery and HA remote
 backlight, fixed pages, and dedicated update display are retained.
 
-## First-time installation (stock 7 or 7B)
-- For 1024×600 7B, use **factory-waveshare-7b-spooly-ha.38.bin**. For original 800×480 7, use its earlier **factory-waveshare-spooly-ha.26.bin**. Use the correct merged factory image, a USB data cable,
-  and esptool (or the Espressif esptool-js web flasher: https://espressif.github.io/esptool-js/).
-- Connect the USB-to-UART port, select 115200 baud, hold BOOT, tap RESET, then release BOOT
-  if needed for connection. If using the USB flasher, enter flash offset **0x0**.
-  Do not use a stock Filaman web installer; that would load the upstream firmware.
-- This factory image writes the bootloader, partition table, initial OTA selection and
-  application. It resets device settings; back up the stock flash first if you need to restore it.
-- With command-line esptool (4.x syntax): 
-  `python -m esptool --chip esp32s3 --port YOUR_PORT --baud 115200 write_flash 0x0 factory-waveshare-7b-spooly-ha.38.bin`
-- Restart, join Wi-Fi and select Spooly Direct from the touchscreen Data Source menu or the panel's local portal Data tab.
-  The 7B receives a different hostname/IP from your existing 800 × 480 panel.
-  Keep the API key private.
+## ha.19 — Waveshare 7B support
+- Added the independent 1024 × 600 board target, RGB timing, touch coordinates, and expander-aware backlight. Original 800 × 480 target retained. Subsequent versions addressed physical display alignment and flicker (see above).
 
-## Later updates
-Use **firmware-waveshare-7b-spooly-ha.38.bin** in the installed 7B local web
-console at http://PANEL-IP/update. The original display uses
-**firmware-waveshare-spooly-ha.26.bin** instead (earlier release). Normal application updates
-preserve settings. The merged factory image is not an OTA update.
+## ha.18 — Fixed-page navigation
+- Replaced scrolling settings, printer/Wi-Fi lists, time zones and alerts with fixed pages; full-screen text editor with Done/Cancel. Preserved assignment and storage pagination.
 
-## Build and test
-From firmware/: `pio run -e waveshare-s3-lcd7b` or `pio run -e waveshare-s3-lcd7`.
-Both are built with 16 MB flash, 8 MB octal PSRAM and the existing ESP-IDF/XIP config.
-Native LVGL tests cover all slot counts (both resolutions), first-run Direct selection, secret masking, credential and printer selection retention, settings/navigation,
-printer and Wi-Fi selection, keyboards, assignments/storage and the update screen.
-Native I2C protocol tests cover expected 7B expander register transactions, VDD,
-brightness, true backlight off, and failure handling; they mock the hardware.
-These validate code and layout, not physical display signal integrity or performance.
+## ha.17 — Dedicated firmware update screen
+- Added a themed progress screen and coordinated update display behavior to reduce scanout disturbance during firmware writes.
 
-Hardware reference: https://docs.waveshare.com/ESP32-S3-Touch-LCD-7B
-Vendor-derived timing and IO references:
-https://github.com/pablodambrosio/ESP32-s3-touch-lcd-7B/blob/main/doc/hardware-pinout.md
-https://community.home-assistant.io/t/new-esp32-based-lcd-screen-waveshare-esp32-s3-touch-lcd-7b/917295
-https://github.com/esphome/feature-requests/issues/3202
-https://github.com/chipguyhere/ESP32-S3-Touch-LCD-7-7B_board/blob/main/schematic-description-7B.md
+## ha.16–ha.15 — Rendering and scrolling performance
+- Simplified menu painting, deferred busy background work while scrolling, avoided drawing covered dashboard cards, and added draw/flush diagnostics.
+
+## ha.14 — Unified theme and discovery
+- Introduced orange active printing indication, white centered printer status, hamburger, Spooly branding, low-weight text colors and independent sleep timers.
+- Added the custom Home Assistant Zeroconf companion integration, display switch and diagnostics.
+
+## ha.13 — Remote display control
+- Added GET/POST display backlight API and legacy Home Assistant REST switch. Kept Wi-Fi and data polling active while the panel is dark.
+
+## ha.12 — Storage locations
+- Added removal-to-storage workflow with existing locations, numbered places, occupied-place checks, confirmation and partial-success handling for separate clear/move requests.
+
+## ha.11 — Connection and display diagnostics
+- Added bounded TCP reachability diagnostics after connection timeouts, paced unsuccessful polls and removed periodic background RGB DMA restart in favor of targeted recovery.
+
+## ha.10 — Inventory assignment
+- Replaced Direct-mode slot detail navigation with a searchable paginated active spool picker. Added explicit assignment/unassignment confirmations, fresh ID-based target checks, conflict and color-mismatch handling, and refresh after writes.
+
+## ha.9 — Glass swatch cards
+- Added rounded brown cards, subtle glass gradient, white text, quarter-height color swatches and separate slot badges; fixed corner clipping.
+
+## ha.8–ha.4 — HTTPS reliability and theme work
+- Added TLS PSRAM-first allocation, DNS/HTTP diagnostics, authentication verification and improved timeout reporting; introduced native ESP-IDF HTTPS transport and connection reuse with certificate/hostname verification. Combined the warm-brown palette with the native transport.
+
+## ha.3 — Spooly Direct and adaptive layout
+- Added direct Spooly API access and 1–9 equal-card dashboard layouts, including the staggered H3C (even back, odd front). Printer selection, ID-based active-spool highlighting, weights and API pagination; retained the optional HA source.
+
+## ha.2 — H3C layout
+- Improved H3C nine-position mapping, slot label containment and odd/even layout tests.
+
+## ha.1 — Home Assistant source port
+- Added a read-only HA Spooly sensor snapshot and Waveshare firmware build with REST access; preserved the upstream GPL license.
+
+## Validation
+- For ha.38: full PlatformIO 7B build succeeded, the merged factory and application images were checked, and native demo/layout/reuse tests passed. [Published image checksums](releases/v0.24.1-ha.38/SHA256SUMS).
+- Earlier native checks covered snapshot mapping, H3C mapping, API responses and stale identities, adaptive widget geometry, assignment/storage, keyboard/pagination, white balance, display-control behavior, simulated expander protocol, and update screen.
+- Native tests model the firmware and simulated data, not actual LCD timing, physical touch, live API writes, or a full Home Assistant deployment. Physical hardware testing of the latest changes remains pending.
+
