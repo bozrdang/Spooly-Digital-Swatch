@@ -539,6 +539,7 @@ bool applySnapshot(JsonDocument &doc) {
   JsonObject temps = p["temperatures"].as<JsonObject>();
   printer.name = jsonString(p["name"]);
   printer.model = jsonString(p["model"]);
+  if (config().spoolyDirect) printer.sourceKey = jsonString(p["key"]);
   printer.connected = jsonBool(p["connected"], true);
   printer.state = jsonString(p["state"]);
   if (!printer.connected && !printer.state.length()) {

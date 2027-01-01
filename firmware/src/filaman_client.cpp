@@ -539,6 +539,7 @@ FmResult FilamanClient::listBambuddyPrinters(PrinterOption *out, int maxOut, int
     out[countOut].id = sid;
     out[countOut].name = p["name"] | "";
     out[countOut].model = p["model"] | "";
+    out[countOut].sourceKey = direct_ ? String(p["key"] | "") : String();
     out[countOut].active = false;
     if (!first.length()) first = sid;
     if (!online.length() && (p["connected"] | false)) online = sid;

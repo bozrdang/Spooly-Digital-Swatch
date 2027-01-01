@@ -60,6 +60,22 @@ int main(){
     alertItems[0]={"warn","Low spool"};alertItemCount=1;assert(!criticalAlertActive());
     alertItems[1]={"danger","Filament feed error"};alertItemCount=2;
     assert(criticalAlertActive()&&criticalHeaderText()=="Harvey (H3C) - Critical alert: Filament feed error");
+    // Spooly reports null model; saved fallback appears in exactly the
+    // same formatter as a real model, including the red critical banner.
+    printer.sourceKey="sample-harvey";printer.model="";
+    assert(config().printerModels.set("sample-harvey","H3C"));
+    assert(config().printerModels.set("sample-angus","P2S"));
+    assert(criticalHeaderText()=="Harvey (H3C) - Critical alert: Filament feed error");
+    assert(overviewPrinterSummary()=="Harvey (H3C)  printing  42%");
+    printer.name="Renamed";assert(displayPrinterName()=="Renamed (H3C)");
+    printer.sourceKey="sample-angus";printer.name="Angus";assert(displayPrinterName()=="Angus (P2S)");
+    printer.model="Bambu Lab H2D";assert(displayPrinterName()=="Angus (H2D)");
+    printer.model="";config().spoolyDirect=false;assert(displayPrinterName()=="Angus");
+    config().spoolyDirect=true;
+    printer.sourceKey="sample-harvey";printer.name="Harvey";
+    assert(config().printerModels.set("sample-harvey",""));
+    assert(criticalHeaderText()=="Harvey - Critical alert: Filament feed error");
+
     alertItemCount=0;assert(!criticalAlertActive());
     printer.model="";
     assert(printer_labels::name("Livi","Bambu Lab H2D")=="Livi (H2D)");

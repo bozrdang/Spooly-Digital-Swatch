@@ -23,10 +23,11 @@ void printer_list_set(const PrinterOption *printers, int count, const String &ac
   g_activeId = activeId;
 }
 
-int printer_list_get(PrinterOption *out, int max, String &activeId) {
+int printer_list_get(PrinterOption *out, int max, String &activeId, bool applyModelFallback) {
   int n = g_count < max ? g_count : max;
   for (int i = 0; i < n; ++i) {
     out[i] = g_printers[i];
+    if (applyModelFallback) out[i].model = config().printerModelForDisplay(out[i].sourceKey, out[i].model);
   }
   activeId = g_activeId;
   return n;

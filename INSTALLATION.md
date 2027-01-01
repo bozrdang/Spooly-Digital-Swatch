@@ -4,7 +4,7 @@ This guide is for the **Waveshare ESP32-S3-Touch-LCD-7B (1024 × 600)**. The ori
 
 ## 1. First installation on a new 7B
 
-1. Download [factory-waveshare-7b-spooly-ha.41.bin](releases/v0.24.1-ha.41/factory-waveshare-7b-spooly-ha.41.bin).
+1. Download [factory-waveshare-7b-spooly-ha.42.bin](releases/v0.24.1-ha.42/factory-waveshare-7b-spooly-ha.42.bin).
 2. Use a USB data cable and the board's USB-to-UART port. Launch the [Espressif web flasher](https://espressif.github.io/esptool-js/) in Chrome/Edge, or use esptool locally.
 3. If needed, hold BOOT, tap RESET, then release BOOT to enter download mode. Select the serial port, with 115200 baud for initial flashing if necessary.
 4. Flash the merged factory image at offset **0x0**. Restart the board.
@@ -14,16 +14,16 @@ The factory image installs the bootloader, partition table, initial OTA selectio
 Command-line example (esptool 4.x syntax):
 
 ```sh
-python -m esptool --chip esp32s3 --port YOUR_PORT --baud 115200 write_flash 0x0 factory-waveshare-7b-spooly-ha.41.bin
+python -m esptool --chip esp32s3 --port YOUR_PORT --baud 115200 write_flash 0x0 factory-waveshare-7b-spooly-ha.42.bin
 ```
 
 Replace YOUR_PORT with the actual serial port. Hardware reference: [Waveshare 7B documentation](https://docs.waveshare.com/ESP32-S3-Touch-LCD-7B).
 
 ## 2. Update an existing installation
 
-Download [firmware-waveshare-7b-spooly-ha.41.bin](releases/v0.24.1-ha.41/firmware-waveshare-7b-spooly-ha.41.bin). Open `http://PANEL-IP/update` (replace PANEL-IP with the panel's current address) or the web configuration Firmware tab. Upload the **application image**, not the factory image, then let the update finish and the panel reboot. Normal application updates retain the saved settings; do not erase flash.
+Download [firmware-waveshare-7b-spooly-ha.42.bin](releases/v0.24.1-ha.42/firmware-waveshare-7b-spooly-ha.42.bin). Open `http://PANEL-IP/update` (replace PANEL-IP with the panel's current address) or the web configuration Firmware tab. Upload the **application image**, not the factory image, then let the update finish and the panel reboot. Normal application updates retain the saved settings; do not erase flash.
 
-The firmware's dedicated update screen shows progress. Do not interrupt power during flashing. Use this manual method if you are on firmware older than ha.39; ha.39 and newer can also use the touchscreen update menu. Thereafter, the panel checks this repository's latest stable release after Wi-Fi and network time are ready (first check after approximately 90 seconds, then hourly; network failures retry after 15 minutes). Tap the orange **Update available** indicator in AMS View or open **Menu → Firmware Update**. Review the versions, tap Install update, then confirm installation and reboot. Automatic checking is on by default; it can be disabled in the Firmware Update menu. Installing always requires confirmation. The download uses HTTPS certificate and hostname validation, checks the exact 7B application filename, byte count, SHA-256 digest, and board marker before switching boot partitions. A rejected image does not activate the new partition. The web updater remains available. [SHA-256 checksums](releases/v0.24.1-ha.41/SHA256SUMS) are provided.
+The firmware's dedicated update screen shows progress. Do not interrupt power during flashing. Use this manual method if you are on firmware older than ha.39; ha.39 and newer can also use the touchscreen update menu. Thereafter, the panel checks this repository's latest stable release after Wi-Fi and network time are ready (first check after approximately 90 seconds, then hourly; network failures retry after 15 minutes). Tap the orange **Update available** indicator in AMS View or open **Menu → Firmware Update**. Review the versions, tap Install update, then confirm installation and reboot. Automatic checking is on by default; it can be disabled in the Firmware Update menu. Installing always requires confirmation. The download uses HTTPS certificate and hostname validation, checks the exact 7B application filename, byte count, SHA-256 digest, and board marker before switching boot partitions. A rejected image does not activate the new partition. The web updater remains available. [SHA-256 checksums](releases/v0.24.1-ha.42/SHA256SUMS) are provided.
 
 ## 3. Connect directly to Spooly
 
@@ -33,6 +33,10 @@ The firmware's dedicated update screen shows progress. Do not interrupt power du
 4. Select the desired printer in the panel menu. Allow time for the first Spooly snapshot to arrive.
 
 No printer LAN-only/Developer Mode, MQTT broker, Bambuddy, or Home Assistant is needed. The panel uses the public HTTPS Spooly API. Keep keys private; a blank saved-key field retains the current credential. Credentials are stored locally in NVS, not guaranteed hardware-encrypted. Configure the HTTP portal only on a trusted local network, never expose it directly to the internet.
+
+### Optional printer model fallbacks (ha.42+)
+
+Open the Waveshare's local web console and select **Status → Printer model fallbacks**. Enter the model only (for example, `H3C`, `H2D`, or `P2S`) beside each printer and click its **Save** button. Leave blank and save to remove a fallback. The local setting persists across reboots and ordinary firmware updates, is keyed by the full Spooly printer ID (not the printer nickname), and appears on the AMS header, critical alert banner, printer picker and new assignment screens. No reboot or Spooly write is required. A model supplied by Spooly always takes precedence. Fallbacks are available in Spooly Direct mode only and affect presentation, not slot mapping or printer behavior. Each panel stores its own values.
 
 ## 4. Dashboard and inventory
 

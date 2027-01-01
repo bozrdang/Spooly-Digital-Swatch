@@ -1,6 +1,11 @@
 # Changelog
 
-All versions below use the `0.24.1-ha.N` version series. **Current release: v0.24.1-ha.41 for Waveshare 7B.** Historical entries describe the firmware at the time of each change, not current installation guidance or guarantees about current behavior. Older published releases remain available; the previous Markdown notes remain available in Git history. For current installation and updates see [INSTALLATION.md](INSTALLATION.md).
+All versions below use the `0.24.1-ha.N` version series. **Current release: v0.24.1-ha.42 for Waveshare 7B.** Historical entries describe the firmware at the time of each change, not current installation guidance or guarantees about current behavior. Older published releases remain available; the previous Markdown notes remain available in Git history. For current installation and updates see [INSTALLATION.md](INSTALLATION.md).
+
+## Changes in ha.42 (optional printer model fallbacks)
+- Spooly Direct sometimes returns a null model. The local web console Status tab now offers an optional model-only fallback for each discovered printer. Save or clear independently without rebooting.
+- Fallbacks persist in NVS by full Spooly printer ID and are used across printer labels, including the critical-alert header. Real API models take precedence; names, assignments, slot mapping and printer controls are unchanged.
+- Native persistence, identity isolation, precedence, clearing, mapper and actual header/menu regression tests passed. The 7B build passed; physical panel verification is pending.
 
 ## Changes in ha.41 (NFC reliability and alert/interface refinements)
 - PN532 HSU startup uses the combined firmware-first wake sequence verified on the maintainer's Elechouse PN532 V3, with bounded alternate wake sequences and UART diagnostics. NFC remains opt-in, and uses read-only tag lookup before explicit assignment confirmation.

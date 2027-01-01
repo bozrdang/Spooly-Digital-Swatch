@@ -113,6 +113,7 @@ void AppConfig::load() {
   filamanBaseUrl = p.getString("haUrl", FILAMAN_BASE_URL);
   filamanApiKey = p.getString("haToken", FILAMAN_API_KEY);
   spoolyDirect = p.getBool("spoolyDirect", false);
+  printerModels.decode(p.getString("spModelHints", "{}").c_str());
   spoolyKey = p.getString("spoolyKey", "");
   haPrinterId = p.getInt("haPrinter", FILAMAN_PRINTER_ID);
   spoolyPrinterId = p.getInt("spoolyPrinter", 0);
@@ -211,6 +212,19 @@ void AppConfig::factoryReset() {
 
 bool AppConfig::wifiConfigured() const {
   return wifiSsid.length() > 0 && wifiSsid != kSsidSentinel;
+}
+
+bool AppConfig::setPrinterModelFallback(const String &sourceKey, const String &model) {
+  auto candidate = printerModels;
+  if (!candidate.set(sourceKey.c_str(), model.c_str())) return false;
+  std::string encoded;
+  if (!candidate.encode(encoded)) return false;
+  Preferences p;
+  if (!p.begin(kNs, /*readOnly=*/false)) return false;
+  const bool saved = p.putString("spModelHints", encoded.c_str()) == encoded.size();
+  p.end();
+  if (saved) printerModels = std::move(candidate);
+  return saved;
 }
 
 void AppConfig::setWifi(const String &ssid, const String &pass) {

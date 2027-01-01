@@ -23,6 +23,7 @@ struct PrinterOption {
   String name;
   String model;
   bool active = false;
+  String sourceKey;  // full Spooly printer_id, for local model fallbacks
 };
 
 struct SlotState {
@@ -60,6 +61,7 @@ struct SlotState {
 struct PrinterState {
   String name;  // Unknown until the first real printer update.
   String model;
+  String sourceKey;  // raw Spooly printer_id; never used as a display name
   String state = "offline";
   String jobName;
   String nozzle;

@@ -43,13 +43,14 @@ void makeChip(lv_obj_t *headerRight){
     s+="\n}\n"
     s+=r"""
 namespace header_test {
-struct PrinterState {String name, model, state; int progress=-1;};
+struct PrinterState {String name, model, sourceKey, state; int progress=-1;};
 PrinterState printer;
 bool printerStatusReceived=false;
 int overviewUnitCount=0;
 struct AlertItem {String severity,title;};
 AlertItem alertItems[8];int alertItemCount=0;
 """
+    s+=ui[ui.index("String displayPrinterName() {"):ui.index("String pageTitle() {")]
     s+=ui[ui.index("String overviewPrinterSummary() {"):ui.index("void refreshHeaderLabels() {")]
     s+="\n}\n"
     s+=r"""
@@ -77,5 +78,5 @@ String dashOr(const String&s,const char*f){return s.length()?s:String(f);}
     s+=(here/"test_body.h").read_text()
     out.write_text(s)
     exe=Path(d)/"test"
-    subprocess.run(["g++","-std=c++17","-O2","-DBOARD_WAVESHARE_S3_LCD7",*(["-DBOARD_WAVESHARE_S3_LCD7B"] if a.type_b else []),f"-DLV_CONF_PATH={here.parent/'native_lvgl/lv_conf.h'}","-I"+str(lv),"-I"+str(base/"firmware/include"),"-I"+str(src),"-I"+str(here),str(out),str(a.lvgl_library.resolve()),"-o",str(exe)],check=True)
+    subprocess.run(["g++","-std=c++17","-O2","-DBOARD_WAVESHARE_S3_LCD7",*(["-DBOARD_WAVESHARE_S3_LCD7B"] if a.type_b else []),f"-DLV_CONF_PATH={here.parent/'native_lvgl/lv_conf.h'}","-I"+str(lv),"-I"+str(base/"firmware/.pio/libdeps/waveshare-s3-lcd7/ArduinoJson/src"),"-I"+str(base/"firmware/include"),"-I"+str(src),"-I"+str(here),str(out),str(a.lvgl_library.resolve()),"-o",str(exe)],check=True)
     subprocess.run([str(exe)],check=True)

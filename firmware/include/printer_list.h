@@ -13,7 +13,7 @@ void printer_list_set(const PrinterOption *printers, int count, const String &ac
 
 // Copy up to `max` options into `out`; returns the count. `activeId` receives
 // the monitored printer id.
-int printer_list_get(PrinterOption *out, int max, String &activeId);
+int printer_list_get(PrinterOption *out, int max, String &activeId, bool applyModelFallback = true);
 
 // Register how a selection is applied (Display API id, or MQTT publish).
 using PrinterPublishFn = void (*)(const String &id);

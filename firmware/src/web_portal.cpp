@@ -20,6 +20,7 @@
 #include "display_poll.h"
 #include "ota_update.h"
 #include "printer_list.h"
+#include "ui/ui.h"
 #include "services/mdns_service.h"
 #include "services/board_image.h"
 #include "timezones.h"
@@ -373,6 +374,10 @@ input::placeholder{color:var(--dim)}
 .printer-left input{accent-color:var(--accent);width:16px;height:16px;margin:0}
 .printer-name{font-weight:500;font-size:15px}
 .printer-model{font-size:12px;color:var(--muted)}
+.model-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--border)}
+.model-row label{min-width:0;overflow-wrap:anywhere}
+.model-row input{width:100%;min-width:0}
+@media(max-width:580px){.model-row{grid-template-columns:minmax(0,1fr) auto}.model-row label{grid-column:1/-1}}
 .empty-note{padding:16px;border:1px dashed var(--border);border-radius:8px;color:var(--muted);text-align:center}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:10px 16px;border-radius:8px;font:500 14px system-ui,sans-serif;cursor:pointer;border:1px solid transparent;text-decoration:none}
 .btn-primary{background:var(--accent);color:#191612}
@@ -510,7 +515,7 @@ input::placeholder{color:var(--dim)}
   // Diagnostics lives here too: this is the first tab, so there is no separate page.
   PrinterOption printers[MAX_PRINTER_OPTIONS];
   String activeId;
-  const int pn = printer_list_get(printers, MAX_PRINTER_OPTIONS, activeId);
+  const int pn = printer_list_get(printers, MAX_PRINTER_OPTIONS, activeId, false);
   h += "<section id='panel-status' class='panel'><div class='panel-head'>"
        "<p class='band-lead'>Which printer the swatches follow, and how this panel is running.</p>"
        "</div><section class='metrics'>"
@@ -549,7 +554,7 @@ input::placeholder{color:var(--dim)}
       h += "'";
       if (sel) h += " checked";
       h += "><span class='printer-name'>";
-      h += esc(printer_labels::name(printers[i].name,printers[i].model));
+      h += esc(printer_labels::name(printers[i].name,c.printerModelForDisplay(printers[i].sourceKey,printers[i].model)));
       h += "</span></div><div style='display:flex;align-items:center;gap:6px'>";
       if (sel) {
         h += "<span class='card-badge live'>ACTIVE</span>";
@@ -559,6 +564,33 @@ input::placeholder{color:var(--dim)}
     h += "</div>"
          "<button class='btn btn-primary btn-block' type='submit'>Switch Monitored Printer</button>"
          "</form>";
+  }
+  if (c.spoolyDirect && pn > 0) {
+    h += "<section class='card'><div class='card-head'><div>"
+         "<h3 class='card-title'>Printer model fallbacks</h3>"
+         "<p class='card-desc'>Optional model only (e.g. H3C, H2D, P2S). Used on this panel when Spooly does not report a model. Leave blank to clear.</p>"
+         "</div></div>";
+    for (int i = 0; i < pn; ++i) {
+      const auto &p = printers[i];
+      if (!printer_model_overrides::validKey(p.sourceKey.c_str())) continue;
+      const String id = String("model_") + String(i);
+      h += "<form method='POST' action='/printer-model' class='model-row'>"
+           "<input type='hidden' name='printerId' value='";
+      h += esc(p.sourceKey);
+      h += "'><label for='";
+      h += id;
+      h += "'><span class='printer-name'>";
+      h += esc(p.name);
+      h += "</span><span class='printer-model' style='display:block'>";
+      const String reported = printer_labels::model(p.model);
+      h += reported.length() ? String("Spooly reports: ") + esc(reported) : String("No model reported by Spooly");
+      h += "</span></label><input type='text' id='";
+      h += id;
+      h += "' name='model' maxlength='48' placeholder='Model only' value='";
+      h += esc(String(c.printerModels.get(p.sourceKey.c_str()).c_str()));
+      h += "'><button class='btn btn-secondary' type='submit'>Save</button></form>";
+    }
+    h += "</section>";
   }
   h += "<div class='diag-grid'><section class='card'><div class='card-head'><div>"
        "<h3 class='card-title'>Firmware log</h3>"
@@ -937,6 +969,38 @@ void handlePrinter() {
     server.sendHeader("Location", "/");
     server.send(303);
   }
+}
+
+// Save a local presentation-only fallback. The full ID must be in the
+// current Direct printer list; no API writes or printer switching involved.
+void handlePrinterModel() {
+  if (!authOK()) return;
+  if (!config().spoolyDirect || !server.hasArg("printerId") || !server.hasArg("model")) {
+    server.send(400, "text/plain", "Spooly Direct and a printer model field are required.");
+    return;
+  }
+  const String id = server.arg("printerId"), model = server.arg("model");
+  if (id.length() != strlen(id.c_str()) || model.length() != strlen(model.c_str()) ||
+      !printer_model_overrides::validKey(id.c_str()) || model.length() > printer_model_overrides::maxModelBytes) {
+    server.send(400, "text/plain", "Invalid printer ID or model (maximum 48 bytes).");
+    return;
+  }
+  PrinterOption printers[MAX_PRINTER_OPTIONS];
+  String active;
+  const int count = printer_list_get(printers, MAX_PRINTER_OPTIONS, active, false);
+  int matches = 0;
+  for (int i = 0; i < count; ++i) if (printers[i].sourceKey == id) ++matches;
+  if (matches != 1) {
+    server.send(400, "text/plain", "Printer not found in the current list. Refresh and try again.");
+    return;
+  }
+  if (!config().setPrinterModelFallback(id, model)) {
+    server.send(400, "text/plain", "Could not save the model. Use a short single-line model; stored fallback limit is 24.");
+    return;
+  }
+  ui_refresh_printer_model();
+  server.sendHeader("Location", "/#panel-status");
+  server.send(303);
 }
 
 // This firmware-only page uses the usual console password, the inactive OTA
@@ -1329,6 +1393,7 @@ void web_portal_begin() {
   server.on("/", handleRoot);
   server.on("/save", HTTP_POST, handleSave);
   server.on("/printer", HTTP_POST, handlePrinter);
+  server.on("/printer-model", HTTP_POST, handlePrinterModel);
   server.on("/github-check", HTTP_POST, handleGithubCheck);
   server.on("/github-update", HTTP_POST, handleGithubUpdate);
   server.on("/diagnostics", HTTP_GET, handleDiagnostics);

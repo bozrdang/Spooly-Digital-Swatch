@@ -3,6 +3,7 @@
 #include <Arduino.h>
 
 #include "config.h"
+#include "printer_model_overrides.h"
 
 // displayOffMin value: dim on the idle timer and leave the backlight on.
 constexpr int kDisplayOffNever = 0;
@@ -21,6 +22,7 @@ struct AppConfig {
   String mqttPassword;
   String topicPrefix;
   bool spoolyDirect = false;
+  printer_model_overrides::Store printerModels;  // local display-only fallbacks
   String spoolyKey;
   int haPrinterId = FILAMAN_PRINTER_ID;
   int spoolyPrinterId = 0;
@@ -59,6 +61,10 @@ struct AppConfig {
   void setIdleReturnSec(int sec);
   void setDisplayFlipped(bool flipped);
   void setNfcEnabled(bool enabled);
+  bool setPrinterModelFallback(const String &sourceKey, const String &model);
+  String printerModelForDisplay(const String &sourceKey, const String &reported) const {
+    return String(printer_model_overrides::effective(printerModels, spoolyDirect, sourceKey.c_str(), reported.c_str()).c_str());
+  }
   void setAutoCheckUpdates(bool enabled);
   void setBetaUpdates(bool enabled);
 };

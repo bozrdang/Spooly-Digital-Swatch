@@ -919,9 +919,13 @@ SlotState &visibleSlot(int column) {
   return slots[AMS_HT_FIRST_ID + column][0];
 }
 
+String displayPrinterName() {
+  return printer_labels::name(printer.name, config().printerModelForDisplay(printer.sourceKey, printer.model));
+}
+
 String pageTitle() {
   if (isStatusPage()) {
-    return printer.name.length() ? printer_labels::name(printer.name,printer.model) : String("Printer");
+    return printer.name.length() ? displayPrinterName() : String("Printer");
   }
   if (isOverviewPage()) {
     return "AMS View";
@@ -1523,7 +1527,7 @@ void refreshAlertBanner() {
 
 String overviewPrinterSummary() {
   if (!printerStatusReceived) return "Connecting to printer";
-  String summary = printer_labels::name(printer.name,printer.model);
+  String summary = displayPrinterName();
   if (printer.state.length()) {
     if (summary.length()) {
       summary += "  ";
@@ -1552,7 +1556,7 @@ int criticalAlertIndex() {
 }
 bool criticalAlertActive() {return criticalAlertIndex()>=0;}
 String criticalHeaderText() {
-  String name=printer_labels::name(printer.name,printer.model);
+  String name=displayPrinterName();
   String text=name.length()?name+" - Critical alert":String("Critical alert");
   const int index=criticalAlertIndex();
   if(index>=0&&alertItems[index].title.length())text+=": "+alertItems[index].title;
@@ -2568,7 +2572,7 @@ void adaptiveSlotEvent(lv_event_t *event) {
     if(dataDirty || applyStage>=0 || printer.name=="Switching printer") return;
     if(ref.index>=0 && ref.index<unit.slotCount) {
       const auto& slot=unit.slots[ref.index];
-      assignment_ui_open(printer.name,bayLabelFor(unit,slot,ref.index),slot,printer_labels::name(printer.name,printer.model));
+      assignment_ui_open(printer.name,bayLabelFor(unit,slot,ref.index),slot,displayPrinterName());
     }
     return;
   }
@@ -4018,6 +4022,8 @@ void ui_update_slot(const SlotState &slot) {
     markDataDirty();
   }
 }
+
+void ui_refresh_printer_model() { markDataDirty(); }
 
 void ui_update_printer(const PrinterState &newPrinter) {
   printer = newPrinter;

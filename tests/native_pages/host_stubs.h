@@ -15,6 +15,7 @@
 #include "page_ui.h"
 #include "scroll_ui.h"
 #include "hardware/white_balance.h"
+#include "printer_model_overrides.h"
 class String {
   std::string v;
 public:
@@ -39,7 +40,7 @@ constexpr int WL_CONNECTED=3, WIFI_SCAN_FAILED=-2,WIFI_SCAN_RUNNING=-1;
 constexpr int STATUS_PAGE=0, AMS_OVERVIEW_PAGE=1, ALERTS_PAGE=2, MAX_PRINTER_OPTIONS=12,kDisplayOffNever=0;
 constexpr const char *FIRMWARE_VERSION="0.24.1-ha.30";
 constexpr int MALLOC_CAP_SPIRAM=0;
-struct IP { String toString(){return "192.0.2.10";} };
+struct IP { String toString(){return "192.168.1.209";} };
 struct {
   int status(){return WL_CONNECTED;}
   String SSID(){return "Mock WiFi";}
@@ -61,6 +62,8 @@ void backlight_apply(){}
 static int appliedWhiteBalance=0,whiteBalanceWrites=0;
 void panelSetWhiteBalance(int level){appliedWhiteBalance=level;}
 struct AppConfig {
+  printer_model_overrides::Store printerModels;
+  String printerModelForDisplay(const String &sourceKey,const String &reported) const { return String(printer_model_overrides::effective(printerModels,spoolyDirect,sourceKey.c_str(),reported.c_str())); }
   String filamanBaseUrl="http://example:8123",filamanApiKey,spoolyKey,mqttHost="broker",mqttPassword,mqttUsername="user",topicPrefix="swatches",otaHostname="waveshare",otaPassword,displayTimezone="EST5EDT,M3.2.0,M11.1.0",wifiSsid="Mock WiFi";
   bool spoolyDirect=true,filamanTlsInsecure=false,autoCheckUpdates=false,betaUpdates=false,displayFlipped=false,nfcEnabled=false;
   int mqttPort=1883,displayFullBrightPct=100,displayDimBrightPct=20,displayDimMin=0,displayOffMin=0,idleReturnSec=60,spoolLowPct=20,spoolCritPct=10;

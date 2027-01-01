@@ -18,6 +18,7 @@ void ui_note_activity();
 void ui_note_fresh();
 void ui_update_slot(const SlotState &slot);
 void ui_update_printer(const PrinterState &printer);
+void ui_refresh_printer_model();
 void ui_update_meta(const AmsMetaState &meta);
 void ui_update_bridge(const BridgeHealth &health);
 void ui_update_alerts(const AlertItem *alerts, int count);
