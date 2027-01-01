@@ -1,6 +1,8 @@
 #include "assignment_ui.h"
 #include <lvgl.h>
 #include <utility>
+#include <string>
+#include <cctype>
 #include "display_poll.h"
 #include "app_config.h"
 #include "ui_palette.h"
@@ -32,7 +34,8 @@ lv_obj_t *scanButton=nullptr,*scanPrompt=nullptr,*scanRetry=nullptr;
 bool scanDialog=false,waitingTag=false,scanFinished=false;
 uint32_t scanToken=0;
 pn532::ScanState lastScanState=pn532::ScanState::Idle;
-String scanDetail;
+String scanDetail, selectedColor, reportedColor, reportedMaterial, requestedColor;
+String printerDisplayName;
 lv_obj_t *storagePanel=nullptr,*storageHeading=nullptr,*storageSummary=nullptr,*storageStatus=nullptr;
 lv_obj_t *storageBack=nullptr,*storagePrev=nullptr,*storageNext=nullptr,*storagePageLabel=nullptr;
 lv_obj_t *storageReload=nullptr,*unassignOnly=nullptr,*noPlace=nullptr;
@@ -98,6 +101,57 @@ lv_obj_t* label(lv_obj_t* parent,const char* value,const lv_font_t* font,uint32_
   lv_label_set_text(o,value);
   lv_obj_clear_flag(o,LV_OBJ_FLAG_CLICKABLE);
   return o;
+}
+struct ConfirmationColors {
+  uint32_t rgb[4]={};
+  int count=0;
+  String hex;
+};
+ConfirmationColors confirmationColors(const String& raw) {
+  ConfirmationColors result;
+  std::string value(raw.c_str());
+  while(!value.empty() && result.count<4) {
+    auto sep=value.find_first_of(";,");
+    auto token=value.substr(0,sep);
+    auto first=token.find_first_not_of(" \t\r\n"),last=token.find_last_not_of(" \t\r\n");
+    if(first!=std::string::npos) {
+      token=token.substr(first,last-first+1);
+      if(token[0]=='#')token.erase(0,1);
+      if((token.size()==6||token.size()==8)&&token.find_first_not_of("0123456789abcdefABCDEF")==std::string::npos) {
+        token=token.substr(0,6);
+        for(auto& c:token)c=static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+        result.rgb[result.count++]=strtoul(token.c_str(),nullptr,16);
+        if(result.hex.length())result.hex+=" / ";
+        result.hex+="#";result.hex+=token.c_str();
+      }
+    }
+    if(sep==std::string::npos)break;
+    value.erase(0,sep+1);
+  }
+  return result;
+}
+// Keep a visible outline for black/dark filament; never show black for unknown.
+lv_obj_t* confirmationSwatch(lv_obj_t *parent,const ConfirmationColors &colors,int x,int y,int w,int h) {
+  auto *swatch=lv_obj_create(parent);
+  surface(swatch,COL_INSET,COL_MENU_BORDER,6);
+  rect(swatch,x,y,w,h);
+  lv_obj_set_style_clip_corner(swatch,true,0);
+  lv_obj_clear_flag(swatch,LV_OBJ_FLAG_CLICKABLE);
+  if(!colors.count) {
+    auto* unknown=label(swatch,"?", &lv_font_montserrat_22,COL_MENU_MUTED,0,0,w-2);
+    lv_obj_set_style_text_align(unknown,LV_TEXT_ALIGN_CENTER,0);
+    lv_obj_center(unknown);
+    return swatch;
+  }
+  for(int i=0;i<colors.count;i++) {
+    auto* strip=lv_obj_create(swatch);
+    lv_obj_remove_style_all(strip);
+    lv_obj_set_style_bg_opa(strip,LV_OPA_COVER,0);
+    lv_obj_set_style_bg_color(strip,lv_color_hex(colors.rgb[i]),0);
+    lv_obj_clear_flag(strip,LV_OBJ_FLAG_CLICKABLE|LV_OBJ_FLAG_SCROLLABLE);
+    rect(strip,(w-2)*i/colors.count,0,(w-2)*(i+1)/colors.count-(w-2)*i/colors.count,h-2);
+  }
+  return swatch;
 }
 lv_obj_t* button(lv_obj_t* parent,const char* value,int x,int y,int w,int h,Action a,
                  uint32_t color=COL_MENU_CONTROL) {
@@ -316,7 +370,8 @@ void showConfirmation(bool conflict) {
   lv_obj_add_flag(dialog,LV_OBJ_FLAG_CLICKABLE);
   surface(dialog,COL_MENU_SURFACE,COL_MENU_BORDER,14);
   const bool storing=pending.storageId.length()>0;
-  const int w=width-88,h=storing?322:272;
+  const bool assigning=pending.spoolId.length()>0;
+  const int w=width-88,h=conflict?390:storing?322:assigning?310:272;
   rect(dialog,44,(height-h)/2,w,h);
   label(dialog,conflict?"Filament color mismatch":storing?(pending.storageOnly?"Store spool?":"Unassign and store?"):
         pending.spoolId.length()?"Confirm spool assignment":"Remove assignment?",
@@ -324,13 +379,39 @@ void showConfirmation(bool conflict) {
   String text;
   if(conflict) text="The printer reports a different filament color. Confirm only if this is the spool physically loaded.";
   else if(storing) text=pending.storageOnly?"The slot has already been cleared. Store the spool at the selected location?":
-          String("Remove the spool from ")+target.printerName+" / Slot "+bay+" and store it?";
-  else if(pending.spoolId.length()) text="Assign the selected spool to "+target.printerName+" / Slot "+bay+"?";
-  else text="Remove the link from "+target.printerName+" / Slot "+bay+"? The spool remains in your Spooly inventory.";
+          String("Remove the spool from ")+printerDisplayName+" / Slot "+bay+" and store it?";
+  else if(pending.spoolId.length()) text="Assign the selected spool to "+printerDisplayName+" / Slot "+bay+"?";
+  else text="Remove the link from "+printerDisplayName+" / Slot "+bay+"? The spool remains in your Spooly inventory.";
   label(dialog,text.c_str(),&lv_font_montserrat_18,COL_MENU_MUTED,20,65,w-40,LV_LABEL_LONG_WRAP);
-  label(dialog,selectedName.c_str(),&lv_font_montserrat_22,COL_TEXT,20,storing?126:145,w-40);
-  if(!storing&&pending.spoolId.length()&&scanDetail.length())
-    label(dialog,scanDetail.c_str(),&lv_font_montserrat_16,COL_MENU_MUTED,20,176,w-40);
+  if(conflict) {
+    const int colW=(w-60)/2;
+    const int right=40+colW;
+    auto printerColors=confirmationColors(reportedColor);
+    auto spoolColors=confirmationColors(requestedColor.length()?requestedColor:selectedColor);
+    if(!spoolColors.count)spoolColors=confirmationColors(selectedColor);
+    for(int i=0;i<2;i++) {
+      const int x=i?right:20;
+      auto* panel=lv_obj_create(dialog);
+      surface(panel,COL_INSET,COL_MENU_BORDER,10);
+      rect(panel,x,126,colW,180);
+      lv_obj_clear_flag(panel,LV_OBJ_FLAG_CLICKABLE);
+      label(panel,i?"Selected spool":"Printer reports",&lv_font_montserrat_18,i?COL_ORANGE:COL_TEXT,12,10,colW-26);
+      const auto &colors=i?spoolColors:printerColors;
+      confirmationSwatch(panel,colors,12,42,colW-26,55);
+      label(panel,colors.count?colors.hex.c_str():"Color not reported",&lv_font_montserrat_14,COL_MENU_MUTED,12,103,colW-26);
+      label(panel,i?selectedName.c_str():reportedMaterial.length()?reportedMaterial.c_str():"Material not reported",
+            &lv_font_montserrat_18,COL_TEXT,12,124,colW-26);
+      if(i&&scanDetail.length())label(panel,scanDetail.c_str(),&lv_font_montserrat_14,COL_MENU_MUTED,12,150,colW-26);
+    }
+  } else if(assigning&&!storing) {
+    const auto colors=confirmationColors(selectedColor);
+    confirmationSwatch(dialog,colors,20,126,94,94);
+    label(dialog,selectedName.c_str(),&lv_font_montserrat_22,COL_TEXT,132,126,w-152);
+    if(scanDetail.length())label(dialog,scanDetail.c_str(),&lv_font_montserrat_16,COL_MENU_MUTED,132,157,w-152);
+    label(dialog,colors.count?colors.hex.c_str():"Color not reported",&lv_font_montserrat_14,COL_MENU_MUTED,132,185,w-152);
+  } else {
+    label(dialog,selectedName.c_str(),&lv_font_montserrat_22,COL_TEXT,20,storing?126:145,w-40);
+  }
   if(storing) {
     String destination=locationName;
     if(pending.storagePlace>0) destination+=String(" / Place ")+pending.storagePlace;
@@ -374,7 +455,7 @@ void showScan() {
   const int w=width-88,h=272;
   rect(dialog,44,(height-h)/2,w,h);
   label(dialog,"Scan filament spool",&lv_font_montserrat_22,COL_ORANGE,20,18,w-40);
-  label(dialog,(target.printerName+"  /  Slot "+bay).c_str(),&lv_font_montserrat_18,COL_TEXT,20,61,w-40);
+  label(dialog,(printerDisplayName+"  /  Slot "+bay).c_str(),&lv_font_montserrat_18,COL_TEXT,20,61,w-40);
   scanPrompt=label(dialog,"",&lv_font_montserrat_18,COL_MENU_MUTED,20,107,w-40,LV_LABEL_LONG_WRAP);
   button(dialog,"Cancel",20,h-64,132,46,Action::Cancel);
   scanRetry=button(dialog,"Scan again",w-216,h-64,196,46,Action::ScanRetry,COL_ACTIVE_CARD);
@@ -436,8 +517,12 @@ void rowEvent(lv_event_t *e) {
   String id=str(item["id"]);
   if(!id.length()) return;
   if(id==target.spoolId) {message("This spool is already assigned.",COL_MENU_MUTED); return;}
-  scanDetail="";
   selectedName=spoolName(item);
+  selectedColor=str(item["color_hex"]);
+  scanDetail=str(item["material"]);
+  String brand=str(item["manufacturer"]);if(brand.length()){if(scanDetail.length())scanDetail+="  |  ";scanDetail+=brand;}
+  if(!item["remaining_grams"].isNull()){if(scanDetail.length())scanDetail+="  |  ";scanDetail+=String(item["remaining_grams"].as<int>())+" g";}
+  reportedColor="";reportedMaterial="";requestedColor="";
   pending={target,id,false};
   showConfirmation();
 }
@@ -587,9 +672,11 @@ void openStorage() {
 
 bool assignment_ui_visible() { return root!=nullptr; }
 
-void assignment_ui_open(const String &printerName,const String &visibleLabel,const OverviewSlot &slot) {
+void assignment_ui_open(const String &printerName,const String &visibleLabel,const OverviewSlot &slot,const String &displayName) {
   if(root) return;
   target={slot.spoolySlotId,slot.spoolySpoolId,printerName,slot.spoolyRawSlot};
+  printerDisplayName=displayName.length()?displayName:printerName;
+  selectedColor="";reportedColor="";reportedMaterial="";requestedColor="";
   bay=visibleLabel; current=slot.empty?String("Not assigned"):slot.colorName+"  |  "+slot.material;
   page=0; editing=false; uncertain=false; waitingInventory=false; waitingWrite=false; hasData=false;
   scanDetail="";scanDialog=false;waitingTag=false;scanFinished=false;
@@ -600,7 +687,7 @@ void assignment_ui_open(const String &printerName,const String &visibleLabel,con
   ui_sync_dashboard_visibility();
   // Full overlay keeps existing dashboard and backlight behavior intact.
   back=button(root,"<  AMS View",16,12,132,42,Action::Back);
-  heading=label(root,(printerName+"  /  Slot "+bay).c_str(),&lv_font_montserrat_22,COL_ORANGE,164,20,width-280);
+  heading=label(root,(printerDisplayName+"  /  Slot "+bay).c_str(),&lv_font_montserrat_22,COL_ORANGE,164,20,width-280);
   lv_obj_set_pos(createSpoolyLogo(root),width-108,16);
   summary=label(root,(String("Current: ")+current).c_str(),&lv_font_montserrat_18,COL_MENU_MUTED,16,65,width-32);
   clearButton=button(root,"Unassign",width-132,94,116,42,Action::Clear);
@@ -680,7 +767,7 @@ void assignment_ui_loop(){
     if(display_poll_assignment_tag(uid,scanToken)){waitingTag=true;scanMessage("Tag read. Looking up the spool in Spooly...");}
     else scanError("Spooly is busy or disconnected. Try scanning again.");
   }else if(state==pn532::ScanState::TimedOut)scanError("No tag detected. Move the tag closer and scan again.");
-  else if(state==pn532::ScanState::Failed)scanError("PN532 not responding. Check UART2 wiring and HSU switch settings.");
+  else if(state==pn532::ScanState::Failed)scanError("PN532 communication failed. See NFC messages in the web console log.");
   else if(state==pn532::ScanState::Idle)scanError("Scan stopped. Check your NFC settings.");
 }
 
@@ -693,6 +780,8 @@ void assignment_ui_tag_result(uint32_t token,const FmResult &result,JsonDocument
   if(!id.length()){scanError("No matching spool in Spooly.");return;}
   if(id==target.spoolId){scanError("This spool is already assigned to this slot.");return;}
   selectedName=spoolName(item);
+  selectedColor=str(item["color_hex"]);
+  reportedColor="";reportedMaterial="";requestedColor="";
   scanDetail=str(item["material"]);
   String brand=str(item["manufacturer"]);if(brand.length()){if(scanDetail.length())scanDetail+="  |  ";scanDetail+=brand;}
   if(!item["remaining_grams"].isNull()){if(scanDetail.length())scanDetail+="  |  ";scanDetail+=String(item["remaining_grams"].as<int>())+" g";}
@@ -738,6 +827,7 @@ void assignment_ui_write_result(const FmResult &result) {
     return;
   }
   if(result.httpStatus==409 && result.error=="andere_farbe" && !pending.confirmColor) {
+    reportedColor=result.reportedColor;reportedMaterial=result.reportedMaterial;requestedColor=result.requestedColor;
     pending.confirmColor=true; showConfirmation(true); return;
   }
   // Stale slot and ambiguous network results require a fresh dashboard.

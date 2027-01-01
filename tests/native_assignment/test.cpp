@@ -182,7 +182,8 @@ int main(){
  // Simulate explicit confirmation; no mutation merely by selecting a row.
  submit();assert(writeCalls==1&&waitingWrite&&sent.target.slotId=="opaque-2"&&sent.spoolId=="new"&&!sent.confirmColor);
  FmResult conflict;conflict.httpStatus=409;conflict.error="andere_farbe";
- assignment_ui_write_result(conflict);assert(dialog&&pending.confirmColor&&writeCalls==1);capture("assignment-conflict.ppm");verifyModalPulse();
+ conflict.reportedColor="#2B2B2D";conflict.reportedMaterial="PETG";conflict.requestedColor="#D0B39E";
+ assignment_ui_write_result(conflict);assert(dialog&&pending.confirmColor&&writeCalls==1&&reportedColor=="#2B2B2D"&&reportedMaterial=="PETG");capture("assignment-conflict.ppm");verifyModalPulse();
  submit();assert(writeCalls==2&&sent.confirmColor);
  assignment_ui_write_result(ok);assert(!assignment_ui_visible());
  lv_timer_handler();
@@ -241,7 +242,8 @@ int main(){
 #if defined(BOARD_WAVESHARE_S3_LCD7B)
  config().spoolyDirect=true;config().nfcEnabled=true;
  const int before=inventoryCalls,writesBefore=writeCalls;
- assignment_ui_open("Harvey","2",s);
+ assignment_ui_open("Harvey","2",s,"Harvey (H3C)");
+ assert(printerDisplayName=="Harvey (H3C)"&&target.printerName=="Harvey");
  assert(!waitingInventory&&inventoryCalls==before&&!lv_obj_has_flag(scanButton,LV_OBJ_FLAG_HIDDEN));
  capture("nfc-picker.ppm");
  click(scanButton);assert(scanDialog&&dialog&&!waitingTag);
@@ -251,7 +253,7 @@ int main(){
  assert(waitingTag&&tagCalls==1&&tagTestUid=="04AABBCCDDEE80"&&writeCalls==writesBefore);
  uint32_t oldToken=tagTestToken;
  discardDialog();
- JsonDocument spool;deserializeJson(spool,R"({"id":"scanned","number":42,"title":"Latte Brown","material":"PLA Matte","manufacturer":"Bambu Lab","remaining_grams":414})");
+ JsonDocument spool;deserializeJson(spool,R"({"id":"scanned","number":42,"title":"Latte Brown","material":"PLA Matte","manufacturer":"Bambu Lab","color_hex":"#d0b39e;#ffba12","remaining_grams":414})");
  assignment_ui_tag_result(oldToken,ok,spool);
  assert(!dialog&&writeCalls==writesBefore);
  click(scanButton);nfc_reader::testState=pn532::ScanState::Found;assignment_ui_loop();
@@ -265,6 +267,14 @@ int main(){
  click(scanRetry);nfc_reader::testState=pn532::ScanState::Found;assignment_ui_loop();
  assignment_ui_tag_result(tagTestToken,ok,spool);
  assert(dialog&&!scanDialog&&pending.spoolId=="scanned"&&scanDetail=="PLA Matte  |  Bambu Lab  |  414 g"&&writeCalls==writesBefore);
+ auto colors=confirmationColors(selectedColor);
+ assert(colors.count==2&&colors.rgb[0]==0xd0b39e&&colors.rgb[1]==0xffba12);
+ assert(colors.hex=="#D0B39E / #FFBA12");
+ assert(confirmationColors("missing").count==0&&confirmationColors("#000000").count==1);
+ auto *swatch=lv_obj_get_child(dialog,2);
+ assert(lv_obj_get_child_cnt(swatch)==2);
+ assert(lv_obj_get_style_bg_color(lv_obj_get_child(swatch,0),0).full==lv_color_hex(0xd0b39e).full);
+ assert(lv_obj_get_style_bg_color(lv_obj_get_child(swatch,1),0).full==lv_color_hex(0xffba12).full);
  capture("nfc-confirm.ppm");verifyModalPulse();
  submit();assert(writeCalls==writesBefore+1&&sent.spoolId=="scanned"&&sent.target.slotId=="opaque-2");
  assignment_ui_write_result(ok);assert(!root);

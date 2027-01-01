@@ -456,6 +456,7 @@ void DisplayMqtt::handleMessage(char *topicChars, byte *payload, unsigned int le
   if (topic == base + "/printer") {
     PrinterState printer;
     printer.name = jsonString(doc["name"]);
+    printer.model = jsonString(doc["model"]);
     printer.state = jsonString(doc["state"]);
     printer.jobName = jsonString(doc["job_name"]);
     printer.nozzle = jsonString(doc["nozzle"]);

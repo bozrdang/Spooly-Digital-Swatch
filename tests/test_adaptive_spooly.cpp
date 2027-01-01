@@ -49,5 +49,29 @@ int main() {
  for(auto v:s.as<ArduinoJson::JsonArray>())if(v["printer"]=="Harvey"&&v["slot"]=="A3")v["spool"]["id"]="abc";
  assert(spooly::map(p.as<ArduinoJson::JsonArrayConst>(),s.as<ArduinoJson::JsonArrayConst>(),i.as<ArduinoJson::JsonArrayConst>(),out));
  for(auto u:out["printers"][0]["ams"].as<ArduinoJson::JsonArray>())for(auto v:u["slots"].as<ArduinoJson::JsonArray>())assert(v["active"]==false);
- std::cout<<"Adaptive geometry and Spooly mapping passed\n";
+ // Regression: every H3C bay label matches the card, for both direct
+ // 33-N identifiers and normalized A1..A9. Non-H3C labels stay intact.
+ for(const char *rawPrefix:{"33-","A"}) {
+   for(auto v:s.as<ArduinoJson::JsonArray>())if(v["printer"]=="Harvey"){
+     const int n=spooly::suffixNumber(v["slot"].as<std::string>());
+     v["slot"]=std::string(rawPrefix)+std::to_string(n);
+     v["spool"]["id"]="abc";
+   }
+   i[0]["fill_level"]="critical";i[1]["fill_level"]="low";
+   assert(spooly::map(p.as<ArduinoJson::JsonArrayConst>(),s.as<ArduinoJson::JsonArrayConst>(),i.as<ArduinoJson::JsonArrayConst>(),out));
+   auto alerts=out["printers"][0]["alerts"].as<ArduinoJson::JsonArray>();
+   assert(alerts.size()==9);
+   for(int n=1;n<=9;n++){
+     auto a=alerts[n-1];
+     assert(a["title"]==("Low filament: Slot "+std::to_string(n)));
+     assert(a["id"]==("H:33-"+std::to_string(n)));
+     assert(a["severity"]=="danger");
+     auto slot=out["printers"][0]["ams"][(n-1)/4]["slots"][(n-1)%4];
+     assert(slot["spooly_raw_slot"]==(std::string(rawPrefix)+std::to_string(n)));
+     assert(slot["spooly_slot_id"]==("opaque-"+std::to_string(n)));
+   }
+   auto other=out["printers"][1]["alerts"][0];
+   assert(other["title"]=="Low filament: T1" && other["severity"]=="warn");
+ }
+ std::cout<<"Adaptive geometry, Spooly mapping and H3C alert labels passed\n";
 }

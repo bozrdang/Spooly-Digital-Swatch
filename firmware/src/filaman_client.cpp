@@ -768,11 +768,19 @@ FmResult FilamanClient::changeAssignment(const SpoolyAssignment &change) {
   } else if(r.httpStatus==409) {
     JsonDocument filter;
     filter["detail"]["code"]=true;
+    filter["detail"]["data"]["gemeldet"]["farbe"]=true;
+    filter["detail"]["data"]["gemeldet"]["material"]=true;
+    filter["detail"]["data"]["spule"]["farbe"]=true;
     PsramDoc response;
     String ignored;
     const bool parsed=parseDirectBody(write,response,filter,ignored);
     const String code=parsed?String(response["detail"]["code"]|""):String("");
-    if(code=="andere_farbe") r.error="andere_farbe";
+    if(code=="andere_farbe") {
+      r.error="andere_farbe";
+      r.reportedColor=spooly::str(response["detail"]["data"]["gemeldet"]["farbe"]);
+      r.reportedMaterial=spooly::str(response["detail"]["data"]["gemeldet"]["material"]);
+      r.requestedColor=spooly::str(response["detail"]["data"]["spule"]["farbe"]);
+    }
     else if(code=="slot_autopilot_off") r.error="Enable Slot Autopilot in Spooly.";
     else if(code=="anderer_chip") r.error="Spooly reports a different RFID chip. Check the spool in Spooly.";
     else if(code=="archiviert") r.error="This spool has been archived. Choose another spool.";

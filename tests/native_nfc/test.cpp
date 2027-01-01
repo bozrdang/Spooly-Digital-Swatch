@@ -46,5 +46,41 @@ int main(){
   connect(s,p,6000);s.cancel(p);assert(s.state==pn532::ScanState::Idle&&!s.uid[0]);
   connect(s,p,7000);s.tick(37000,p);assert(s.state==pn532::ScanState::TimedOut);
   s.start(38000,p);s.tick(38040,p);s.tick(38045,p);s.tick(39245,p);assert(s.state==pn532::ScanState::Failed);
-  puts("PN532 HSU: frames, UID lengths, checksum, retries, timeout and cancel passed");
+  assert(s.rxCount==0 && s.txCount==9 && !s.sawAck && !strcmp(s.failure,"no RX bytes"));
+  s.start(40000,p,120);s.tick(40040,p);assert(s.stage==pn532::Stage::Wake);
+  s.tick(40120,p);s.tick(40125,p);assert(s.sent);
+  for(auto b:pn532::ack)p.in.push_back(b);
+  s.tick(40126,p);s.tick(41325,p);
+  assert(s.state==pn532::ScanState::Failed && s.sawAck && s.rxCount==6 &&
+         s.sampleCount==6 && !strcmp(s.failure,"no matching response"));
+  s.start(43000,p);s.tick(43040,p);s.tick(43045,p);
+  p.in.push_back(0x42);p.in.push_back(0x33);
+  s.tick(43046,p);s.tick(44245,p);
+  assert(s.state==pn532::ScanState::Failed && s.rxCount==2 && s.sample[0]==0x42 &&
+         !s.sawAck && !strcmp(s.failure,"no valid ACK"));
+  connect(s,p,46000);p.response(0x4b,{1,1,0,4,8,4,0,1,0,0xff});
+  s.tick(46199,p);assert(s.state==pn532::ScanState::Found && s.rxCount>0 && s.sampleCount==0);
+  // Vendor-style combined prefix must be passed to Port in a single write.
+  Port combined;pn532::Scanner cs;
+  cs.start(0,combined,150,pn532::WakeStyle::Combined);
+  assert(combined.out.empty());cs.tick(150,combined);cs.tick(155,combined);
+  std::vector<uint8_t> expected={0x55,0x55};expected.resize(14,0);
+  expected.insert(expected.end(),buf,buf+9);
+  assert(combined.out==expected && cs.txCount==23);
+  combined.response(3,{0x32,1,6,7});cs.tick(156,combined);assert(cs.stage==pn532::Stage::Sam);
+  combined.out.clear();cs.tick(161,combined);
+  assert(combined.out.size()==26 && combined.out[20]==0x14 && combined.out[23]==0x01);
+  combined.response(0x15,{});cs.tick(162,combined);assert(cs.stage==pn532::Stage::Retries);
+  cs.tick(167,combined);combined.response(0x33,{});cs.tick(168,combined);
+  assert(cs.state==pn532::ScanState::Waiting);
+  cs.tick(308,combined);combined.response(0x4b,{1,1,0,4,8,4,0,1,0,0xff});cs.tick(309,combined);
+  assert(cs.state==pn532::ScanState::Found);
+  Port first;pn532::Scanner sf;
+  sf.start(0,first,150,pn532::WakeStyle::SamFirst);sf.tick(150,first);sf.tick(155,first);
+  assert(sf.stage==pn532::Stage::Sam && first.out.size()==26);
+  first.response(0x15,{});sf.tick(156,first);assert(sf.stage==pn532::Stage::Firmware);
+  sf.tick(161,first);first.response(3,{0x32,1,6,7});sf.tick(162,first);
+  assert(sf.stage==pn532::Stage::Retries);sf.tick(167,first);first.response(0x33,{});sf.tick(168,first);
+  assert(sf.state==pn532::ScanState::Waiting);
+  puts("PN532 HSU: frames, UID lengths, checksum, retries, timeout, cancel and all wake styles passed");
 }

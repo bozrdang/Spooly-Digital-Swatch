@@ -12,6 +12,7 @@ struct FmResult {
   int httpStatus = 0;
   String error;
   bool slotCleared = false; // confirmed first half of an unassign + store operation
+  String reportedColor, reportedMaterial, requestedColor; // only from a color conflict response
 };
 
 class FilamanClient {

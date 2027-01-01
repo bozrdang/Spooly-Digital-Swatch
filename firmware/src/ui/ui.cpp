@@ -1,5 +1,7 @@
 #include <string>
 #include "ui.h"
+#include <Arduino.h>
+#include "printer_labels.h"
 #include "assignment_ui.h"
 
 #include <lvgl.h>
@@ -919,7 +921,7 @@ SlotState &visibleSlot(int column) {
 
 String pageTitle() {
   if (isStatusPage()) {
-    return printer.name.length() ? printer.name : "Printer";
+    return printer.name.length() ? printer_labels::name(printer.name,printer.model) : String("Printer");
   }
   if (isOverviewPage()) {
     return "AMS View";
@@ -1521,7 +1523,7 @@ void refreshAlertBanner() {
 
 String overviewPrinterSummary() {
   if (!printerStatusReceived) return "Connecting to printer";
-  String summary = printer.name.length() ? printer.name : String("");
+  String summary = printer_labels::name(printer.name,printer.model);
   if (printer.state.length()) {
     if (summary.length()) {
       summary += "  ";
@@ -1541,6 +1543,21 @@ String overviewPrinterSummary() {
   return summary;
 }
 
+int criticalAlertIndex() {
+  for(int i=0;i<alertItemCount;i++) {
+    String severity=alertItems[i].severity;severity.toLowerCase();
+    if(severity=="danger"||severity=="critical"||severity=="crit")return i;
+  }
+  return -1;
+}
+bool criticalAlertActive() {return criticalAlertIndex()>=0;}
+String criticalHeaderText() {
+  String name=printer_labels::name(printer.name,printer.model);
+  String text=name.length()?name+" - Critical alert":String("Critical alert");
+  const int index=criticalAlertIndex();
+  if(index>=0&&alertItems[index].title.length())text+=": "+alertItems[index].title;
+  return text;
+}
 void refreshHeaderLabels() {
   const bool hideBack = isOverviewPage();
   const bool backChanged = backBtn && lv_obj_has_flag(backBtn, LV_OBJ_FLAG_HIDDEN) != hideBack;
@@ -1553,6 +1570,16 @@ void refreshHeaderLabels() {
     setTextColorIfChanged(titleLabel, hideBack ? COL_ORANGE : COL_TEXT);
     lv_obj_set_style_text_font(stateLabel, hideBack ? &lv_font_montserrat_18 : &lv_font_montserrat_12, 0);
     lv_obj_set_style_text_align(stateLabel, hideBack ? LV_TEXT_ALIGN_CENTER : LV_TEXT_ALIGN_LEFT, 0);
+  }
+  const bool critical=hideBack&&criticalAlertActive();
+  if(stateLabel) {
+    lv_obj_set_style_bg_opa(stateLabel,critical?LV_OPA_COVER:LV_OPA_TRANSP,0);
+    lv_obj_set_style_bg_color(stateLabel,lv_color_hex(0x8C2028),0);
+    lv_obj_set_style_border_color(stateLabel,lv_color_hex(0xD95458),0);
+    lv_obj_set_style_border_width(stateLabel,critical?1:0,0);
+    lv_obj_set_style_radius(stateLabel,8,0);
+    lv_obj_set_style_pad_ver(stateLabel,critical?7:0,0);
+    lv_obj_set_style_pad_hor(stateLabel,critical?8:0,0);
   }
   bool chromeChanged = backChanged;
   setHiddenIfChanged(connIcon,hideBack);
@@ -1570,7 +1597,7 @@ void refreshHeaderLabels() {
     // Printer name + state + progress can grow after MQTT connects. Without a
     // forced flex pass, LONG_DOT content can inflate headerLeft and leave the
     // title undrawn until a full reboot rebuilds the tree.
-    chromeChanged |= setLabelIfChanged(stateLabel, overviewPrinterSummary());
+    chromeChanged |= setLabelIfChanged(stateLabel,critical?criticalHeaderText():overviewPrinterSummary());
     setTextColorIfChanged(stateLabel, COL_TEXT);
   } else if (isAlertsPage()) {
     chromeChanged |= setLabelIfChanged(stateLabel, String(alertItemCount) + " alerts");
@@ -2541,7 +2568,7 @@ void adaptiveSlotEvent(lv_event_t *event) {
     if(dataDirty || applyStage>=0 || printer.name=="Switching printer") return;
     if(ref.index>=0 && ref.index<unit.slotCount) {
       const auto& slot=unit.slots[ref.index];
-      assignment_ui_open(printer.name,bayLabelFor(unit,slot,ref.index),slot);
+      assignment_ui_open(printer.name,bayLabelFor(unit,slot,ref.index),slot,printer_labels::name(printer.name,printer.model));
     }
     return;
   }
@@ -3515,7 +3542,7 @@ void printerStatusEvent(lv_event_t *event) {
   if (!isOverviewPage()) {
     return;
   }
-  gotoPage(STATUS_PAGE);
+  gotoPage(criticalAlertActive()?ALERTS_PAGE:STATUS_PAGE);
 }
 
 // Floats above every page on the top layer so the IP is reachable from anywhere.

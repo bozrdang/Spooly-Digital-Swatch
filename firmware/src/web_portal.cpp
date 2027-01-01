@@ -1,4 +1,6 @@
 #include "web_portal.h"
+#include <Arduino.h>
+#include "printer_labels.h"
 
 #include <ArduinoJson.h>
 #include <Update.h>
@@ -547,13 +549,8 @@ input::placeholder{color:var(--dim)}
       h += "'";
       if (sel) h += " checked";
       h += "><span class='printer-name'>";
-      h += esc(printers[i].name);
+      h += esc(printer_labels::name(printers[i].name,printers[i].model));
       h += "</span></div><div style='display:flex;align-items:center;gap:6px'>";
-      if (printers[i].model.length()) {
-        h += "<span class='printer-model'>";
-        h += esc(printers[i].model);
-        h += "</span>";
-      }
       if (sel) {
         h += "<span class='card-badge live'>ACTIVE</span>";
       }

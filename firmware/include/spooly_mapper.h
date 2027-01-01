@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <string>
 #include <vector>
+#include "h3c_layout.h"
 
 // Convert the documented, read-only Spooly API responses to the existing
 // Display schema. IDs are opaque strings; join by ID and never by color/name.
@@ -192,7 +193,11 @@ inline bool map(JsonArrayConst printers,JsonArrayConst slotItems,JsonArrayConst 
       const auto level=text(detail["fill_level"]);
       if(level=="low" || level=="crit" || level=="critical") {
         auto alert=alerts.add<JsonObject>(); alert["id"]=id+":"+r.label; alert["severity"]=level=="low"?"warn":"danger";
-        alert["title"]="Low filament: "+r.label; alert["detail"]=text(s["color_name"]); alert["source"]="spooly";
+        // The card uses h3c_layout::slotNumber for presentation. Use the
+        // same mapping here; the alert ID and slot identifiers stay intact.
+        const int h3cBay=h3c_layout::slotNumber(r.label.c_str());
+        alert["title"]="Low filament: "+(h3cBay?"Slot "+std::to_string(h3cBay):r.label);
+        alert["detail"]=text(s["color_name"]); alert["source"]="spooly";
       }
     }
   }

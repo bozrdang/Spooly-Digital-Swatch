@@ -1,4 +1,6 @@
 #include "menu_ui.h"
+#include <Arduino.h>
+#include "printer_labels.h"
 
 #include <PubSubClient.h>
 #include <WiFi.h>
@@ -846,7 +848,7 @@ void onTestFilaman(lv_event_t *) {
     String msg = String("Connected (") + dt + " ms)  |  Found " + count +
                  (count == 1 ? " printer" : " printers");
     if (count > 0 && printers[0].name.length()) {
-      msg += ": " + printers[0].name;
+      msg += ": " + printer_labels::name(printers[0].name,printers[0].model);
     }
     setStatus(msg, COL_ORANGE);
   } else {
@@ -1562,7 +1564,7 @@ void showDevice() {
   addField(secCard,"Admin / OTA password","",true);
   makeAction(col,"Save & reboot",true,onSave,nullptr);
 #if defined(BOARD_WAVESHARE_S3_LCD7B)
-  col=menuPages.addPage();
+  // Security and optional NFC controls fit on the same 7B page.
   auto *nfcCard=makeCard(col);
   addCardHeader(nfcCard,"NFC reader (UART2)","Optional PN532 in HSU mode. Requires Spooly Direct.");
   auto *nfcToggle=makeToggleAction(nfcCard,config().nfcEnabled,[](lv_event_t *e){
@@ -1698,8 +1700,10 @@ void showUpdate() {
                                           : String("No newer firmware available");
   lv_obj_t *install=makeAction(col,installText.c_str(),newerAvailable,onInstallGithubUpdate,nullptr);
   if(!newerAvailable || ota_check_in_progress())lv_obj_add_state(install,LV_STATE_DISABLED);
+#if !defined(BOARD_WAVESHARE_S3_LCD7B)
   col=menuPages.addPage();
-  // Preferences stay together on the second page.
+#endif
+  // Keep update preferences with version/actions on the larger panel.
   lv_obj_t *autoBtn = makeToggleAction(col, autoOn, onAutoCheckToggle);
   autoCheckLabel = lv_obj_get_child(autoBtn, 0);
   if (autoCheckLabel) {
@@ -1808,7 +1812,9 @@ void showSystem() {
   addStatLine(card, "Memory",
               String(freeInt) + " KB RAM  |  " + String(freePsram) + " KB PSRAM");
 
+#if !defined(BOARD_WAVESHARE_S3_LCD7B)
   col=menuPages.addPage();
+#endif
   makeAction(col, "Refresh diagnostics", false, [](lv_event_t *) { showSystem(); menuPages.show(0); }, nullptr);
   makeAction(col, "Reboot display", false, onRebootNow, nullptr);
 

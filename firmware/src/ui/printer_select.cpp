@@ -1,4 +1,6 @@
 #include "printer_select.h"
+#include <Arduino.h>
+#include "printer_labels.h"
 
 #include <Arduino.h>
 #include <lvgl.h>
@@ -109,8 +111,7 @@ void showList() {
       selIds[i]=printers[i].id;
       rowActive[i]=printers[i].active||printers[i].id==activeId;
       rowLabels[i]=rowActive[i]?String(LV_SYMBOL_OK)+" ":String("  ");
-      rowLabels[i]+=printers[i].name.length()?printers[i].name:printers[i].id;
-      if(printers[i].model.length())rowLabels[i]+="  ("+printers[i].model+")";
+      rowLabels[i]+=printer_labels::name(printers[i].name.length()?printers[i].name:printers[i].id,printers[i].model);
     }
   }
   printerPages.begin(content,n,5,renderPrinterRows);

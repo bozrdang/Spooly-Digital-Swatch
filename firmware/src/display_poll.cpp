@@ -513,16 +513,23 @@ bool applySnapshot(JsonDocument &doc) {
       const String detail = jsonString(a["detail"]);
       hmsText += detail.length() ? detail : jsonString(a["title"]);
     }
-    if (alertCount >= MAX_ALERTS) {
-      continue;
-    }
-    alerts[alertCount].id = jsonString(a["id"]);
-    alerts[alertCount].severity = jsonString(a["severity"]);
-    alerts[alertCount].title = jsonString(a["title"]);
-    alerts[alertCount].detail = jsonString(a["detail"]);
-    alerts[alertCount].source = source;
-    alerts[alertCount].acknowledged = false;
-    alertCount++;
+    int index=alertCount;
+    if(alertCount>=MAX_ALERTS) {
+      String severity=jsonString(a["severity"]);severity.toLowerCase();
+      if(severity!="danger"&&severity!="critical"&&severity!="crit")continue;
+      index=-1;
+      for(int i=MAX_ALERTS-1;i>=0;i--){
+        String existing=alerts[i].severity;existing.toLowerCase();
+        if(existing!="danger"&&existing!="critical"&&existing!="crit"){index=i;break;}
+      }
+      if(index<0)continue;
+    } else ++alertCount;
+    alerts[index].id = jsonString(a["id"]);
+    alerts[index].severity = jsonString(a["severity"]);
+    alerts[index].title = jsonString(a["title"]);
+    alerts[index].detail = jsonString(a["detail"]);
+    alerts[index].source = source;
+    alerts[index].acknowledged = false;
   }
   ui_update_alerts(alerts, alertCount);
 
@@ -531,6 +538,7 @@ bool applySnapshot(JsonDocument &doc) {
   JsonObject job = p["job"].as<JsonObject>();
   JsonObject temps = p["temperatures"].as<JsonObject>();
   printer.name = jsonString(p["name"]);
+  printer.model = jsonString(p["model"]);
   printer.connected = jsonBool(p["connected"], true);
   printer.state = jsonString(p["state"]);
   if (!printer.connected && !printer.state.length()) {

@@ -59,6 +59,7 @@ struct SlotState {
 
 struct PrinterState {
   String name;  // Unknown until the first real printer update.
+  String model;
   String state = "offline";
   String jobName;
   String nozzle;

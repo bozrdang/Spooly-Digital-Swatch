@@ -56,6 +56,14 @@ int main(){
     assert(overviewPrinterSummary()=="Connecting to printer");
     printerStatusReceived=true;printer.name="Harvey";printer.state="printing";printer.progress=42;
     assert(overviewPrinterSummary()=="Harvey  printing  42%");
+    printer.model="Bambu Lab H3C";assert(overviewPrinterSummary()=="Harvey (H3C)  printing  42%");
+    alertItems[0]={"warn","Low spool"};alertItemCount=1;assert(!criticalAlertActive());
+    alertItems[1]={"danger","Filament feed error"};alertItemCount=2;
+    assert(criticalAlertActive()&&criticalHeaderText()=="Harvey (H3C) - Critical alert: Filament feed error");
+    alertItemCount=0;assert(!criticalAlertActive());
+    printer.model="";
+    assert(printer_labels::name("Livi","Bambu Lab H2D")=="Livi (H2D)");
+    assert(printer_labels::name("U1","Snapmaker U1")=="U1");
     printer.state="offline";printer.progress=-1;
     assert(overviewPrinterSummary()=="Harvey  offline");
     printer.name="Switching printer";printer.state="";
@@ -88,13 +96,14 @@ int main(){
   assert(lv_obj_get_style_bg_color(menu_test::overlay,0).full==lv_color_hex(0).full);
   assert(lv_obj_get_style_bg_opa(menu_test::overlay,0)==LV_OPA_COVER);
   // Real firmware Update page; absent/newer/checking and explicit confirmation.
-  menu_test::menu_open_update();checkDeck("Update not checked");
+  constexpr int updateSystemPages=(W==1024?1:2);
+  menu_test::menu_open_update();checkDeck("Update not checked",updateSystemPages);
   auto *install=lv_obj_get_child(menu_test::menuPages.pages[0],2);
   assert(lv_obj_has_state(install,LV_STATE_DISABLED));
   mockCheckPending=true;menu_test::menu_refresh_update_status();
   assert(lv_obj_has_state(lv_obj_get_child(menu_test::menuPages.pages[0],1),LV_STATE_DISABLED));
   mockCheckPending=false;mockUpdateAvailable=true;menu_test::menu_refresh_update_status();
-  checkDeck("Update available");
+  checkDeck("Update available",updateSystemPages);
   install=lv_obj_get_child(menu_test::menuPages.pages[0],2);
   assert(!lv_obj_has_state(install,LV_STATE_DISABLED));
   click(install);assert(installAttempts==0);
@@ -150,7 +159,7 @@ int main(){
   config().filamanBaseUrl="";config().filamanApiKey="";config().spoolyDirect=false;
   config().filamanPrinterId=7;config().spoolyKey="";
   menu_test::menu_close();
-  guide_test::setup_guide_begin();guide_test::setup_guide_open("192.0.2.10");
+  guide_test::setup_guide_begin();guide_test::setup_guide_open("192.168.1.209");
   assert(guide_test::setup_guide_is_open());
   auto *guideCol=lv_obj_get_child(guide_test::overlay,0);
   checkRows(guideCol,"First-run guide");
@@ -189,17 +198,17 @@ int main(){
 
   menu_test::showDevice();
 #if defined(BOARD_WAVESHARE_S3_LCD7B)
-  checkDeck("Device",3);
+  checkDeck("Device",2);
   auto &deck=menu_test::menuPages;
-  click(deck.nav.next);click(deck.nav.next);
-  auto *nfcCard=lv_obj_get_child(deck.pages[2],0);
+  click(deck.nav.next);
+  auto *nfcCard=lv_obj_get_child(deck.pages[1],2);
   auto *nfcToggle=lv_obj_get_child(nfcCard,1);
   assert(!config().nfcEnabled);
   assert(!strcmp(lv_label_get_text(lv_obj_get_child(nfcToggle,0)),"Enable NFC scanning"));
   click(nfcToggle);assert(config().nfcEnabled);
   click(nfcToggle);assert(!config().nfcEnabled);
   capture("device-nfc.ppm");
-  click(deck.nav.prev);click(deck.nav.prev);
+  click(deck.nav.prev);
 #else
   checkDeck("Device");
 #endif
@@ -211,9 +220,9 @@ int main(){
   checkRows(menu_test::timezoneList.body,"Time zones last");
   click(lv_obj_get_child(menu_test::timezoneList.body,0));
   assert(menu_test::tzSelected==(kTimezoneCount-1)/6*6&&!menu_test::timezoneList.root);
-  menu_test::showUpdate();checkDeck("Update");
-  menu_test::showSystem();checkDeck("System");click(menu_test::menuPages.nav.next);
-  menu_test::onFactoryReset(nullptr);assert(menu_test::confirmResetArmed&&menu_test::menuPages.current==1);
+  menu_test::showUpdate();checkDeck("Update",updateSystemPages);
+  menu_test::showSystem();checkDeck("System",updateSystemPages);if(updateSystemPages>1)click(menu_test::menuPages.nav.next);
+  menu_test::onFactoryReset(nullptr);assert(menu_test::confirmResetArmed&&menu_test::menuPages.current==updateSystemPages-1);
   menu_test::menu_close();
   printer_test::printer_select_begin();printer_test::printer_select_open();
   for(int i=0;i<3;i++){

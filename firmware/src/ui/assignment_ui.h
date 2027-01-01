@@ -4,7 +4,7 @@
 #include "models.h"
 #include "filaman_client.h"
 
-void assignment_ui_open(const String &printerName,const String &visibleLabel,const OverviewSlot &slot);
+void assignment_ui_open(const String &printerName,const String &visibleLabel,const OverviewSlot &slot,const String &displayName=String());
 bool assignment_ui_visible();
 void assignment_ui_inventory_result(const FmResult &result,JsonDocument &inventory);
 void assignment_ui_locations_result(const FmResult &result,JsonDocument &locations);
