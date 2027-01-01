@@ -4,6 +4,18 @@ An independent, Spooly-connected fork of [Filaman Digital Swatches](https://gith
 
 **Current firmware: v0.24.1-ha.41** · [Firmware releases](https://github.com/bozrdang/Spooly-Digital-Swatch/releases) · [Repository downloads](releases/v0.24.1-ha.41/) · [Installation instructions](INSTALLATION.md)
 
+## Interface preview
+
+Screenshots rendered from the Waveshare 7B firmware (1024 × 600) using sample data.
+
+**Nine-slot H3C layout** — active printing, filament colors, brand logos and unassigned slots.
+
+![Nine-slot H3C AMS View with active printing and unassigned slots](docs/images/spooly-7b-ams-9-slots.png)
+
+| Four-slot AMS layout | NFC spool assignment |
+| :---: | :---: |
+| [![Four-slot AMS View with a low-filament warning](docs/images/spooly-7b-ams-4-slots.png)](docs/images/spooly-7b-ams-4-slots.png) | [![NFC spool assignment confirmation with a two-color swatch](docs/images/spooly-7b-nfc-confirm.png)](docs/images/spooly-7b-nfc-confirm.png) |
+
 ## Features
 
 - Direct [Spooly.eu](https://spooly.eu) integration; no Home Assistant, MQTT broker, Bambuddy, Spoolman or printer LAN-only mode required.
