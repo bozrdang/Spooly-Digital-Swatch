@@ -70,7 +70,7 @@ struct Demo {
       lv_obj_set_style_bg_color(b.swatch,lv_color_hex(s.rgb),0);
       setBrandHidden(b.bar,!assigned);
       lv_bar_set_value(b.bar,assigned?percent:0,LV_ANIM_OFF);
-      const uint32_t amountInk=percent<0?COL_EMPTY_LABEL:percent<critical?COL_DANGER:percent<low?COL_WARN:COL_TEXT;
+      const uint32_t amountInk=percent<0?COL_EMPTY_LABEL:spoolAmountInk(percent,critical,low);
       lv_obj_set_style_text_color(b.weight,lv_color_hex(amountInk),0);
       lv_obj_set_style_text_color(b.pct,lv_color_hex(amountInk),0);
     }

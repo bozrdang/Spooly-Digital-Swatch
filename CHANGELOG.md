@@ -1,6 +1,10 @@
 # Changelog
 
-All versions below use the `0.24.1-ha.N` version series. **Current release: v0.24.1-ha.43 for Waveshare 7B.** Historical entries describe the firmware at the time of each change, not current installation guidance or guarantees about current behavior. Older published releases remain available; the previous Markdown notes remain available in Git history. For current installation and updates see [INSTALLATION.md](INSTALLATION.md).
+All versions below use the `0.24.1-ha.N` version series. **Current release: v0.24.1-ha.44 for Waveshare 7B.** Historical entries describe the firmware at the time of each change, not current installation guidance or guarantees about current behavior. Older published releases remain available; the previous Markdown notes remain available in Git history. For current installation and updates see [INSTALLATION.md](INSTALLATION.md).
+
+## Changes in ha.44 (dark crimson slot alerts and critical text)
+- Affected slot borders now use the same dark crimson (`#8C2028`) as the critical AMS header background, instead of pastel salmon. The rounded glass card outline is drawn above the glass effect.
+- Critical remaining grams and percentage use the same crimson, including demo mode. Amber low-filament warnings, alert priority, acknowledgment and printing badges are unchanged. Native alert tests and the 7B firmware build passed; physical display verification is pending.
 
 ## Changes in ha.43 (alert acknowledgment and slot borders)
 - Tap a critical banner to open Alerts and acknowledge individual incidents; acknowledged incidents remain in the list but no longer occupy the header. Unacknowledged critical alerts take priority.

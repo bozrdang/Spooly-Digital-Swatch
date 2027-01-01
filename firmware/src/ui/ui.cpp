@@ -1084,12 +1084,10 @@ bool slotHasAlert(const String &label) {
 }
 uint32_t spoolBorderColor(const OverviewSlot &slot) {
   return alert_acknowledgment::borderColor(alertItems,alertItemCount,slot.label,
-                                           slot.active&&!slot.empty,COL_BORDER,COL_ORANGE,COL_DANGER);
+                                           slot.active&&!slot.empty,COL_BORDER,COL_ORANGE,COL_ALERT_CRIMSON);
 }
 uint32_t spoolAmountColor(int pct,uint32_t normal=COL_TEXT) {
-  if(pct>=0 && pct<config().spoolCritPct) return COL_DANGER;
-  if(pct>=0 && pct<config().spoolLowPct) return COL_WARN;
-  return normal;
+  return spoolAmountInk(pct,config().spoolCritPct,config().spoolLowPct,normal);
 }
 
 // AMS View shows the weight under the bar. Percent stays in the bar itself.
@@ -1563,7 +1561,7 @@ void refreshHeaderLabels() {
   const bool critical=hideBack&&criticalAlertActive();
   if(stateLabel) {
     lv_obj_set_style_bg_opa(stateLabel,critical?LV_OPA_COVER:LV_OPA_TRANSP,0);
-    lv_obj_set_style_bg_color(stateLabel,lv_color_hex(0x8C2028),0);
+    lv_obj_set_style_bg_color(stateLabel,lv_color_hex(COL_ALERT_CRIMSON),0);
     lv_obj_set_style_border_color(stateLabel,lv_color_hex(0xD95458),0);
     lv_obj_set_style_border_width(stateLabel,critical?1:0,0);
     lv_obj_set_style_radius(stateLabel,8,0);
@@ -1724,9 +1722,7 @@ void refreshColumn(int column) {
       weight = String(slot.remainingPercent) + "%";
     }
     setLabelIfChanged(widgets.remaining, weight);
-    const uint32_t remTextCol =
-        (slot.remainingPercent >= 0 && slot.remainingPercent < config().spoolLowPct) ? barCol
-                                                                                     : COL_TEXT;
+    const uint32_t remTextCol = spoolAmountColor(slot.remainingPercent);
     setTextColorIfChanged(widgets.remaining, remTextCol);
 
     String detail;
@@ -1743,6 +1739,7 @@ void refreshColumn(int column) {
     setHiddenIfChanged(widgets.cost, detail.length() == 0);
     if (detail.length()) {
       setLabelIfChanged(widgets.cost, detail);
+      setTextColorIfChanged(widgets.cost, grams>=0 && slot.remainingPercent>=0 ? spoolAmountColor(slot.remainingPercent,COL_MUTED) : COL_MUTED);
     }
 
     // Status pill: ACTIVE > Backup badge > RFID / MANUAL
@@ -1777,7 +1774,7 @@ void refreshColumn(int column) {
     applyOptionalStyle(widgets.root, 0, nullptr);
   }
   const bool alerted=slotHasAlert(slot.slotLabel);
-  setBorderColorIfChanged(widgets.root,alerted?COL_DANGER:slot.active?COL_ORANGE:slot.empty?COL_BORDER_SOFT:COL_BORDER);
+  setBorderColorIfChanged(widgets.root,alerted?COL_ALERT_CRIMSON:slot.active?COL_ORANGE:slot.empty?COL_BORDER_SOFT:COL_BORDER);
   setBorderWidthIfChanged(widgets.root,alerted?3:slot.active?2:1);
 }
 
@@ -1999,7 +1996,7 @@ void refreshOverviewBayContent(OverviewBay &bay, const OverviewSlot &slot,
 
   if (slot.empty) {
     setBgColorIfChanged(bay.root, COL_AMS_CARD);
-    setBorderColorIfChanged(bay.root, slotHasAlert(slot.label)?COL_DANGER:COL_DIM);
+    setBorderColorIfChanged(bay.root, slotHasAlert(slot.label)?COL_ALERT_CRIMSON:COL_DIM);
     setBorderWidthIfChanged(bay.root, slotHasAlert(slot.label)?3:1);
     applyColorSwatch(bay.swatch, &bay.swatchFill, &bay.frost, &bay.highlight, &bay.overlay,
                      &bay.paint, bay.swatchSig, nullptr, 0, SwatchStyle::Flat, SwatchFinish::None,

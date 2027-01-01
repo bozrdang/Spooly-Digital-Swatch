@@ -4,7 +4,7 @@ This guide is for the **Waveshare ESP32-S3-Touch-LCD-7B (1024 × 600)**. The ori
 
 ## 1. First installation on a new 7B
 
-1. Download [factory-waveshare-7b-spooly-ha.43.bin](releases/v0.24.1-ha.43/factory-waveshare-7b-spooly-ha.43.bin).
+1. Download [factory-waveshare-7b-spooly-ha.44.bin](releases/v0.24.1-ha.44/factory-waveshare-7b-spooly-ha.44.bin).
 2. Use a USB data cable and the board's USB-to-UART port. Launch the [Espressif web flasher](https://espressif.github.io/esptool-js/) in Chrome/Edge, or use esptool locally.
 3. If needed, hold BOOT, tap RESET, then release BOOT to enter download mode. Select the serial port, with 115200 baud for initial flashing if necessary.
 4. Flash the merged factory image at offset **0x0**. Restart the board.
@@ -14,16 +14,16 @@ The factory image installs the bootloader, partition table, initial OTA selectio
 Command-line example (esptool 4.x syntax):
 
 ```sh
-python -m esptool --chip esp32s3 --port YOUR_PORT --baud 115200 write_flash 0x0 factory-waveshare-7b-spooly-ha.43.bin
+python -m esptool --chip esp32s3 --port YOUR_PORT --baud 115200 write_flash 0x0 factory-waveshare-7b-spooly-ha.44.bin
 ```
 
 Replace YOUR_PORT with the actual serial port. Hardware reference: [Waveshare 7B documentation](https://docs.waveshare.com/ESP32-S3-Touch-LCD-7B).
 
 ## 2. Update an existing installation
 
-Download [firmware-waveshare-7b-spooly-ha.43.bin](releases/v0.24.1-ha.43/firmware-waveshare-7b-spooly-ha.43.bin). Open `http://PANEL-IP/update` (replace PANEL-IP with the panel's current address) or the web configuration Firmware tab. Upload the **application image**, not the factory image, then let the update finish and the panel reboot. Normal application updates retain the saved settings; do not erase flash.
+Download [firmware-waveshare-7b-spooly-ha.44.bin](releases/v0.24.1-ha.44/firmware-waveshare-7b-spooly-ha.44.bin). Open `http://PANEL-IP/update` (replace PANEL-IP with the panel's current address) or the web configuration Firmware tab. Upload the **application image**, not the factory image, then let the update finish and the panel reboot. Normal application updates retain the saved settings; do not erase flash.
 
-The firmware's dedicated update screen shows progress. Do not interrupt power during flashing. Use this manual method if you are on firmware older than ha.39; ha.39 and newer can also use the touchscreen update menu. Thereafter, the panel checks this repository's latest stable release after Wi-Fi and network time are ready (first check after approximately 90 seconds, then hourly; network failures retry after 15 minutes). Tap the orange **Update available** indicator in AMS View or open **Menu → Firmware Update**. Review the versions, tap Install update, then confirm installation and reboot. Automatic checking is on by default; it can be disabled in the Firmware Update menu. Installing always requires confirmation. The download uses HTTPS certificate and hostname validation, checks the exact 7B application filename, byte count, SHA-256 digest, and board marker before switching boot partitions. A rejected image does not activate the new partition. The web updater remains available. [SHA-256 checksums](releases/v0.24.1-ha.43/SHA256SUMS) are provided.
+The firmware's dedicated update screen shows progress. Do not interrupt power during flashing. Use this manual method if you are on firmware older than ha.39; ha.39 and newer can also use the touchscreen update menu. Thereafter, the panel checks this repository's latest stable release after Wi-Fi and network time are ready (first check after approximately 90 seconds, then hourly; network failures retry after 15 minutes). Tap the orange **Update available** indicator in AMS View or open **Menu → Firmware Update**. Review the versions, tap Install update, then confirm installation and reboot. Automatic checking is on by default; it can be disabled in the Firmware Update menu. Installing always requires confirmation. The download uses HTTPS certificate and hostname validation, checks the exact 7B application filename, byte count, SHA-256 digest, and board marker before switching boot partitions. A rejected image does not activate the new partition. The web updater remains available. [SHA-256 checksums](releases/v0.24.1-ha.44/SHA256SUMS) are provided.
 
 ## 3. Connect directly to Spooly
 
@@ -42,11 +42,11 @@ Open the Waveshare's local web console and select **Status → Printer model fal
 
 The 1–9 slot layout uses equal cards and centers shorter rows. A complete H3C nine-slot set shows even numbers in the back and odd numbers in front. The actual Spooly slot IDs are preserved internally. An **Unassigned** card means the API has no assignment; it does not necessarily establish that the physical tray is empty.
 
-During a print, the matching active spool is indicated by an orange border and **printing**. Low weights change the weight and percentage text color. When a critical alert is reported, the red AMS View header shows the printer name/model and alert. Tap it to open Alerts. H3C alert messages use the same slot numbers as the cards.
+During a print, the matching active spool is indicated by an orange border and **printing**. Low weights change the weight and percentage text color: amber for low, and dark crimson for critical (ha.44+). When a critical alert is reported, the red AMS View header shows the printer name/model and alert. Tap it to open Alerts. H3C alert messages use the same slot numbers as the cards.
 
 ### Acknowledge alerts (ha.43+)
 
-Tap the alert banner to open Alerts, then tap **Acknowledge** beside the incident. Acknowledged alerts remain listed but no longer appear in the notification banners. If several critical alerts are active, the next unacknowledged critical alert takes over the AMS header. A slot with an active, explicitly slot-linked alert still has a **red border**, overriding the orange printing border; the printing badge remains visible. The border returns to its normal state when the incident clears. Acknowledgments are local to the current panel and selected printer session, survive repeated data refreshes for the same incident, and reset after the incident clears, a different spool triggers the alert, severity changes, the printer is switched, or the panel reboots. This does not resolve a printer fault, modify Spooly inventory, or acknowledge an alert on other devices.
+Tap the alert banner to open Alerts, then tap **Acknowledge** beside the incident. Acknowledged alerts remain listed but no longer appear in the notification banners. If several critical alerts are active, the next unacknowledged critical alert takes over the AMS header. A slot with an active, explicitly slot-linked alert still has a **dark crimson border** (ha.44+, matching the critical AMS header background), overriding the orange printing border; the printing badge remains visible. The border returns to its normal state when the incident clears. Acknowledgments are local to the current panel and selected printer session, survive repeated data refreshes for the same incident, and reset after the incident clears, a different spool triggers the alert, severity changes, the printer is switched, or the panel reboots. This does not resolve a printer fault, modify Spooly inventory, or acknowledge an alert on other devices.
 
  Print progress, filament details and remaining weight depend on what the public API returns and may lag the Spooly web UI. Do not treat a missing or stale value as a physical measurement.
 

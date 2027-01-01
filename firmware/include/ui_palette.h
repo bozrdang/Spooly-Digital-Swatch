@@ -24,6 +24,7 @@ constexpr uint32_t COL_ACCENT_DIM    = 0x614931;
 constexpr uint32_t COL_ACTIVE_CARD   = 0x5C3D2A;  // active stays brown, not green
 constexpr uint32_t COL_WARN          = 0xEAC36A;
 constexpr uint32_t COL_DANGER        = 0xF9A298;
+constexpr uint32_t COL_ALERT_CRIMSON = 0x8C2028;  // alert banner, affected slot border and critical amount text
 constexpr uint32_t COL_INFO          = 0xA7C6D5;
 constexpr uint32_t COL_AMS_CARD      = COL_SURFACE;
 constexpr uint32_t COL_AMS_SOFT      = 0x503C30;
@@ -38,4 +39,8 @@ constexpr uint32_t COL_SWATCH_EMPTY = 0x302015;
 constexpr uint32_t COL_EMPTY_LABEL  = 0xB1A092;  // unassigned slot text
 constexpr uint32_t COL_EMPTY_BADGE_BORDER = 0x917B69;
 constexpr uint32_t COL_SPOOL_HUB     = 0x80654D;
+constexpr uint32_t spoolAmountInk(int percent,int critical,int low,uint32_t normal=COL_TEXT) {
+  return percent>=0&&percent<critical ? COL_ALERT_CRIMSON :
+         percent>=0&&percent<low ? COL_WARN : normal;
+}
 }
