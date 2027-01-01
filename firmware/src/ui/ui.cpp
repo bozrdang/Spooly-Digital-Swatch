@@ -2,6 +2,7 @@
 #include "ui.h"
 #include <Arduino.h>
 #include "printer_labels.h"
+#include "alert_acknowledgment.h"
 #include "assignment_ui.h"
 
 #include <lvgl.h>
@@ -134,6 +135,9 @@ struct AlertRow {
   lv_obj_t *root = nullptr;
   lv_obj_t *title = nullptr;
   lv_obj_t *detail = nullptr;
+  lv_obj_t *ackButton = nullptr;
+  lv_obj_t *ackLabel = nullptr;
+  uint32_t revision = 0;
 };
 
 struct StatusWidgets {
@@ -171,6 +175,7 @@ BridgeHealth bridge;
 AlertItem alertItems[MAX_ALERTS];
 OverviewUnit overviewUnits[MAX_OVERVIEW_UNITS];
 int alertItemCount = 0;
+uint32_t alertRevision = 0;
 int overviewUnitCount = 0;
 
 ColumnWidgets columns[COLUMNS_PER_PAGE];
@@ -1074,8 +1079,12 @@ bool stateContains(const String &state, const char *token) {
   return s.indexOf(token) >= 0;
 }
 
+bool slotHasAlert(const String &label) {
+  return alert_acknowledgment::hasSlotAlert(alertItems,alertItemCount,label);
+}
 uint32_t spoolBorderColor(const OverviewSlot &slot) {
-  return slot.active && !slot.empty ? COL_ORANGE : COL_BORDER;
+  return alert_acknowledgment::borderColor(alertItems,alertItemCount,slot.label,
+                                           slot.active&&!slot.empty,COL_BORDER,COL_ORANGE,COL_DANGER);
 }
 uint32_t spoolAmountColor(int pct,uint32_t normal=COL_TEXT) {
   if(pct>=0 && pct<config().spoolCritPct) return COL_DANGER;
@@ -1488,40 +1497,20 @@ void refreshAlertBanner() {
   if (!alertBanner || !alertBannerLabel) {
     return;
   }
-  // AMS View is a filament board — keep HMS/printer alerts off this page.
-  if (isOverviewPage() || alertItemCount <= 0) {
+  // AMS View uses the center header for critical alerts. Other pages
+  // use this smaller banner; both ignore locally acknowledged incidents.
+  int unacknowledged=0;
+  const int best=alert_acknowledgment::bannerIndex(alertItems,alertItemCount,unacknowledged);
+  if (isOverviewPage() || best<0) {
     setHiddenIfChanged(alertBanner, true);
     return;
   }
-
-  int best = 0;
-  for (int i = 1; i < alertItemCount; ++i) {
-    const String &sev = alertItems[i].severity;
-    if (sev == "danger" && alertItems[best].severity != "danger") {
-      best = i;
-    } else if (sev == "warn" && alertItems[best].severity == "info") {
-      best = i;
-    }
-  }
-
   const AlertItem &item = alertItems[best];
   String text = item.title.length() ? item.title : "Alert";
-  if (alertItemCount > 1) {
-    text += "  (+";
-    text += String(alertItemCount - 1);
-    text += ")";
-  }
+  if (unacknowledged > 1) text += "  (+" + String(unacknowledged-1) + ")";
   setLabelIfChanged(alertBannerLabel, text);
-
-  uint32_t bg = COL_WARN;
-  String sev = item.severity;
-  sev.toLowerCase();
-  if (sev == "danger") {
-    bg = COL_DANGER;
-  } else if (sev == "info") {
-    bg = COL_INFO;
-  }
-  setBgColorIfChanged(alertBanner, bg);
+  const int rank=alert_acknowledgment::rank(item.severity);
+  setBgColorIfChanged(alertBanner, rank==2?COL_DANGER:rank==1?COL_WARN:COL_INFO);
   setHiddenIfChanged(alertBanner, false);
 }
 
@@ -1548,11 +1537,7 @@ String overviewPrinterSummary() {
 }
 
 int criticalAlertIndex() {
-  for(int i=0;i<alertItemCount;i++) {
-    String severity=alertItems[i].severity;severity.toLowerCase();
-    if(severity=="danger"||severity=="critical"||severity=="crit")return i;
-  }
-  return -1;
+  return alert_acknowledgment::criticalIndex(alertItems,alertItemCount);
 }
 bool criticalAlertActive() {return criticalAlertIndex()>=0;}
 String criticalHeaderText() {
@@ -1791,6 +1776,9 @@ void refreshColumn(int column) {
   } else {
     applyOptionalStyle(widgets.root, 0, nullptr);
   }
+  const bool alerted=slotHasAlert(slot.slotLabel);
+  setBorderColorIfChanged(widgets.root,alerted?COL_DANGER:slot.active?COL_ORANGE:slot.empty?COL_BORDER_SOFT:COL_BORDER);
+  setBorderWidthIfChanged(widgets.root,alerted?3:slot.active?2:1);
 }
 
 void clearCardBinds() {
@@ -2011,8 +1999,8 @@ void refreshOverviewBayContent(OverviewBay &bay, const OverviewSlot &slot,
 
   if (slot.empty) {
     setBgColorIfChanged(bay.root, COL_AMS_CARD);
-    setBorderColorIfChanged(bay.root, COL_DIM);
-    setBorderWidthIfChanged(bay.root, 1);
+    setBorderColorIfChanged(bay.root, slotHasAlert(slot.label)?COL_DANGER:COL_DIM);
+    setBorderWidthIfChanged(bay.root, slotHasAlert(slot.label)?3:1);
     applyColorSwatch(bay.swatch, &bay.swatchFill, &bay.frost, &bay.highlight, &bay.overlay,
                      &bay.paint, bay.swatchSig, nullptr, 0, SwatchStyle::Flat, SwatchFinish::None,
                      SwatchSparkle::None, SwatchFiber::None, COL_AMS_SOFT, true);
@@ -2034,7 +2022,7 @@ void refreshOverviewBayContent(OverviewBay &bay, const OverviewSlot &slot,
   const uint32_t ink = swatchInk(color);
   setBgColorIfChanged(bay.root, COL_AMS_SOFT);
   setBorderColorIfChanged(bay.root, spoolBorderColor(slot));
-  setBorderWidthIfChanged(bay.root, slot.active ? 2 : 1);
+  setBorderWidthIfChanged(bay.root, slotHasAlert(slot.label)?3:slot.active?2:1);
   applyColorSwatch(bay.swatch, &bay.swatchFill, &bay.frost, &bay.highlight, &bay.overlay, &bay.paint,
                    bay.swatchSig, slot.colors, slot.colorCount, slot.colorStyle, slot.finish,
                    slot.sparkle, slot.fiber, color, false);
@@ -2150,7 +2138,8 @@ void refreshAdaptiveBay(int index) {
   const bool reported=slot.unassigned&&(slot.colorName.length()||slot.material.length());
   const bool quiet=slot.empty;
   setAdaptiveGlass(b,active);
-  setBorderColorIfChanged(b.root,active?COL_ORANGE:COL_BORDER);
+  setBorderColorIfChanged(b.root,spoolBorderColor(slot));
+  setBorderWidthIfChanged(b.root,slotHasAlert(slot.label)?3:2);
   const String label=bayLabelFor(unit,slot,ref.index);
   setLabelIfChanged(b.slot,label);
   setAdaptiveSlotBadgeWidth(b,label.length());
@@ -2287,15 +2276,19 @@ void refreshAlertRow(int index) {
   }
   setHiddenIfChanged(row.root,index/ALERTS_PER_PAGE!=alertsPage);
   const AlertItem &item = alertItems[index];
+  row.revision=alertRevision;
+  setLabelIfChanged(row.ackLabel,item.acknowledged?String("Acknowledged"):String("Acknowledge"));
+  if(item.acknowledged)lv_obj_add_state(row.ackButton,LV_STATE_DISABLED);
+  else lv_obj_clear_state(row.ackButton,LV_STATE_DISABLED);
+  lv_obj_set_style_text_color(row.ackLabel,lv_color_hex(item.acknowledged?COL_MUTED:COL_ORANGE),0);
   setLabelIfChanged(row.title, item.title.length() ? item.title : String("Alert"));
   setLabelIfChanged(row.detail, item.detail.length() ? item.detail : dashOr(item.source, ""));
 
   uint32_t border = COL_INFO;
-  String sev = item.severity;
-  sev.toLowerCase();
-  if (sev == "danger") {
+  const int sev=alert_acknowledgment::rank(item.severity);
+  if (sev == 2) {
     border = COL_DANGER;
-  } else if (sev == "warn") {
+  } else if (sev == 1) {
     border = COL_WARN;
   }
   setBorderColorIfChanged(row.root, border);
@@ -2307,6 +2300,20 @@ void refreshAlertsPage() {
   for (int i = 0; i < MAX_ALERTS; ++i) {
     refreshAlertRow(i);
   }
+}
+
+void acknowledgeAlertEvent(lv_event_t *e) {
+  const int index=static_cast<int>(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)));
+  if(index<0||index>=alertItemCount||index/ALERTS_PER_PAGE!=alertsPage)return;
+  ui_note_activity();
+  // A new snapshot may have replaced/reordered the list before the staged
+  // redraw ran. Never acknowledge a different alert than the row displayed.
+  if(alertRows[index].revision!=alertRevision){refreshAlertsPage();return;}
+  if(alertItems[index].acknowledged)return;
+  alertItems[index].acknowledged=true;
+  refreshAlertRow(index);
+  refreshAlertBanner();
+  refreshHeaderLabels();
 }
 
 void refreshStatusHero() {
@@ -3363,14 +3370,38 @@ void buildAlertsPage(lv_obj_t *parent) {
     lv_obj_add_style(row.root, &cardStyle, 0);
     lv_obj_set_width(row.root, lv_pct(100));
     lv_obj_set_height(row.root, 64);
-    lv_obj_set_flex_flow(row.root, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_flow(row.root, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(row.root,LV_FLEX_ALIGN_START,LV_FLEX_ALIGN_CENTER,LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_all(row.root, 10, 0);
-    lv_obj_set_style_pad_row(row.root, 4, 0);
+    lv_obj_set_style_pad_column(row.root, 10, 0);
     lv_obj_clear_flag(row.root, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_flag(row.root, LV_OBJ_FLAG_HIDDEN);
 
-    row.title = makeLabel(row.root, &lv_font_montserrat_14, lv_color_hex(COL_TEXT));
-    row.detail = makeLabel(row.root, &lv_font_montserrat_12, lv_color_hex(COL_MUTED));
+    auto *copy=lv_obj_create(row.root);
+    lv_obj_remove_style_all(copy);
+    lv_obj_set_size(copy,0,lv_pct(100));
+    lv_obj_set_flex_grow(copy,1);
+    lv_obj_set_flex_flow(copy,LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(copy,LV_FLEX_ALIGN_CENTER,LV_FLEX_ALIGN_START,LV_FLEX_ALIGN_START);
+    lv_obj_set_style_pad_row(copy,4,0);
+    page_ui::lock(copy);
+    row.title=makeLabel(copy,&lv_font_montserrat_14,lv_color_hex(COL_TEXT));
+    row.detail=makeLabel(copy,&lv_font_montserrat_12,lv_color_hex(COL_MUTED));
+    row.ackButton=lv_btn_create(row.root);
+    scroll_ui::flatButton(row.ackButton);
+    lv_obj_set_size(row.ackButton,156,40);
+    lv_obj_set_style_radius(row.ackButton,8,0);
+    lv_obj_set_style_pad_all(row.ackButton,0,0);
+    lv_obj_set_style_bg_color(row.ackButton,lv_color_hex(COL_SURFACE_2),0);
+    lv_obj_set_style_bg_color(row.ackButton,lv_color_hex(COL_INSET),LV_STATE_DISABLED);
+    lv_obj_set_style_border_color(row.ackButton,lv_color_hex(COL_ORANGE),0);
+    lv_obj_set_style_border_color(row.ackButton,lv_color_hex(COL_BORDER),LV_STATE_DISABLED);
+    lv_obj_set_style_border_width(row.ackButton,1,0);
+    row.ackLabel=lv_label_create(row.ackButton);
+    lv_label_set_text(row.ackLabel,"Acknowledge");
+    lv_obj_set_style_text_font(row.ackLabel,&lv_font_montserrat_14,0);
+    lv_obj_center(row.ackLabel);
+    lv_obj_add_event_cb(row.ackButton,acknowledgeAlertEvent,LV_EVENT_CLICKED,reinterpret_cast<void*>(static_cast<intptr_t>(i)));
   }
   alertsNav.begin(alertsRoot,[](void*,int p){
     ui_note_activity();alertsPage=p;refreshAlertsPage();
@@ -4052,16 +4083,8 @@ void ui_update_bridge(const BridgeHealth &health) {
 }
 
 void ui_update_alerts(const AlertItem *alerts, int count) {
-  alertItemCount = 0;
-  if (alerts && count > 0) {
-    if (count > MAX_ALERTS) {
-      count = MAX_ALERTS;
-    }
-    for (int i = 0; i < count; ++i) {
-      alertItems[i] = alerts[i];
-    }
-    alertItemCount = count;
-  }
+  alertItemCount=alert_acknowledgment::merge(alertItems,alertItemCount,alerts,count);
+  ++alertRevision;
   markDataDirty();
 }
 

@@ -357,6 +357,8 @@ void DisplayMqtt::handleMessage(char *topicChars, byte *payload, unsigned int le
         alerts[count].detail = jsonString(item["detail"]);
         alerts[count].source = jsonString(item["source"]);
         alerts[count].acknowledged = jsonBool(item["acknowledged"], false);
+        alerts[count].instance = jsonString(item["instance"]);
+        alerts[count].slotLabel = jsonString(item["slot_label"]);
         ++count;
       }
     }

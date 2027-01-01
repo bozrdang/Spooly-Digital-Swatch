@@ -529,7 +529,9 @@ bool applySnapshot(JsonDocument &doc) {
     alerts[index].title = jsonString(a["title"]);
     alerts[index].detail = jsonString(a["detail"]);
     alerts[index].source = source;
-    alerts[index].acknowledged = false;
+    alerts[index].acknowledged = jsonBool(a["acknowledged"],false);
+    alerts[index].instance = jsonString(a["instance"]);
+    alerts[index].slotLabel = jsonString(a["slot_label"]);
   }
   ui_update_alerts(alerts, alertCount);
 

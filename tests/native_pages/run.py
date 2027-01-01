@@ -14,7 +14,7 @@ def code(path):
     return "\n".join(t for t in path.read_text().splitlines() if not t.startswith("#include"))
 with tempfile.TemporaryDirectory() as d:
     out=Path(d)/"test.cpp"
-    s='#include "host_stubs.h"\n#include "printer_labels.h"\n'+code(base/"firmware/src/timezones.cpp")
+    s='#include "host_stubs.h"\n#include "printer_labels.h"\n#include "alert_acknowledgment.h"\n'+code(base/"firmware/src/timezones.cpp")
     # Actual implementations in separate namespaces to avoid file-static name collisions.
     s+='\nnamespace menu_test { void menu_close(); void menu_open(); void wifi_setup_close(){} void wifi_setup_open(){} void printer_select_close(){} void printer_select_open(){}\n'+code(src/"menu_ui.cpp")+'\n}\n'
     s+='\nnamespace printer_test { void menu_open(){} void printer_select_close();\n'+code(src/"printer_select.cpp")+'\n}\n'
@@ -47,7 +47,7 @@ struct PrinterState {String name, model, sourceKey, state; int progress=-1;};
 PrinterState printer;
 bool printerStatusReceived=false;
 int overviewUnitCount=0;
-struct AlertItem {String severity,title;};
+struct AlertItem {String severity,title;bool acknowledged=false;};
 AlertItem alertItems[8];int alertItemCount=0;
 """
     s+=ui[ui.index("String displayPrinterName() {"):ui.index("String pageTitle() {")]
@@ -56,12 +56,17 @@ AlertItem alertItems[8];int alertItemCount=0;
     s+=r"""
 namespace alert_test {
 using namespace ui_palette;
-constexpr int MAX_ALERTS=8, ALERTS_PER_PAGE=4;
-struct AlertItem {String id,severity,title,detail,source; bool acknowledged=false;};
-struct AlertRow {lv_obj_t *root=nullptr,*title=nullptr,*detail=nullptr;};
+constexpr int MAX_ALERTS=12, ALERTS_PER_PAGE=4;
+struct AlertItem {String id,severity,title,detail,source; bool acknowledged=false;String instance,slotLabel;};
+struct AlertRow {lv_obj_t *root=nullptr,*title=nullptr,*detail=nullptr,*ackButton=nullptr,*ackLabel=nullptr; uint32_t revision=0;};
 AlertRow alertRows[MAX_ALERTS];
 AlertItem alertItems[MAX_ALERTS];
 int alertItemCount=0,alertsPage=0;
+uint32_t alertRevision=0;
+int headerRefreshes=0;
+void refreshAlertBanner(){}
+void refreshHeaderLabels(){++headerRefreshes;}
+void markDataDirty(){}
 lv_obj_t *alertsRoot=nullptr,*alertsEmpty=nullptr;
 page_ui::Navigation alertsNav;
 lv_style_t cardStyle;
@@ -73,6 +78,7 @@ String dashOr(const String&s,const char*f){return s.length()?s:String(f);}
 """
     s+=ui[ui.index("lv_obj_t *makeLabel("):ui.index("lv_obj_t *makeClimateIcon(")]
     s+=ui[ui.index("void refreshAlertRow(int index) {"):ui.index("void refreshStatusHero() {")]
+    s+=ui[ui.index("void ui_update_alerts("):ui.index("void ui_update_overview(")]
     s+=ui[ui.index("void buildAlertsPage(lv_obj_t *parent) {"):ui.index("void buildNavFooter(lv_obj_t *parent) {")]
     s+="\n}\n"
     s+=(here/"test_body.h").read_text()

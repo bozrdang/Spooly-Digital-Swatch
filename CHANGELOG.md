@@ -1,6 +1,12 @@
 # Changelog
 
-All versions below use the `0.24.1-ha.N` version series. **Current release: v0.24.1-ha.42 for Waveshare 7B.** Historical entries describe the firmware at the time of each change, not current installation guidance or guarantees about current behavior. Older published releases remain available; the previous Markdown notes remain available in Git history. For current installation and updates see [INSTALLATION.md](INSTALLATION.md).
+All versions below use the `0.24.1-ha.N` version series. **Current release: v0.24.1-ha.43 for Waveshare 7B.** Historical entries describe the firmware at the time of each change, not current installation guidance or guarantees about current behavior. Older published releases remain available; the previous Markdown notes remain available in Git history. For current installation and updates see [INSTALLATION.md](INSTALLATION.md).
+
+## Changes in ha.43 (alert acknowledgment and slot borders)
+- Tap a critical banner to open Alerts and acknowledge individual incidents; acknowledged incidents remain in the list but no longer occupy the header. Unacknowledged critical alerts take priority.
+- Acknowledgments follow the matching incident across refreshes and reordering; new incidents, changed severity, spool changes, printer switching and restarts re-arm notifications.
+- Explicitly slot-linked alerts use a red card border that takes precedence over orange printing, including after acknowledgment, until the alert clears. Printing badges and update notifications remain independent.
+- Expanded the alert limit to 12 so nine-slot H3C alerts fit. Native incident lifecycle, slot mapping and LVGL alert interaction tests passed; physical hardware verification is pending.
 
 ## Changes in ha.42 (optional printer model fallbacks)
 - Spooly Direct sometimes returns a null model. The local web console Status tab now offers an optional model-only fallback for each discovered printer. Save or clear independently without rebooting.

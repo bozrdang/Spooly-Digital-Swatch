@@ -2,7 +2,7 @@
 
 #include <Arduino.h>
 
-constexpr int MAX_ALERTS = 8;
+constexpr int MAX_ALERTS = 12;  // cover all nine H3C slots without truncating
 constexpr int MAX_OVERVIEW_UNITS = 16;  // 4 AMS + 8 AMS-HT + extras
 constexpr int MAX_OVERVIEW_CARDS = 8;   // 4 AMS + 4 aux (separate HT or grouped + ext)
 constexpr int MAX_OVERVIEW_SLOTS = 4;
@@ -135,6 +135,8 @@ struct AlertItem {
   String detail;
   String source;
   bool acknowledged = false;
+  String instance;   // optional incident identity, e.g. assigned Spooly spool ID
+  String slotLabel;  // exact canonical slot identifier; empty for printer-wide alerts
 };
 
 struct OverviewSlot {

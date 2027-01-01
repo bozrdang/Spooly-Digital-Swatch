@@ -198,6 +198,8 @@ inline bool map(JsonArrayConst printers,JsonArrayConst slotItems,JsonArrayConst 
         const int h3cBay=h3c_layout::slotNumber(r.label.c_str());
         alert["title"]="Low filament: "+(h3cBay?"Slot "+std::to_string(h3cBay):r.label);
         alert["detail"]=text(s["color_name"]); alert["source"]="spooly";
+        alert["slot_label"]=r.label; // canonical identifier used by the card
+        copyPresent(alert,"instance",s["spooly_spool_id"]);
       }
     }
   }

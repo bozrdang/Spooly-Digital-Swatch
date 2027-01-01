@@ -76,6 +76,8 @@ int main(){
     assert(config().printerModels.set("sample-harvey",""));
     assert(criticalHeaderText()=="Harvey - Critical alert: Filament feed error");
 
+    alertItems[1].acknowledged=true;assert(!criticalAlertActive());
+    alertItems[1].acknowledged=false;assert(criticalAlertActive());
     alertItemCount=0;assert(!criticalAlertActive());
     printer.model="";
     assert(printer_labels::name("Livi","Bambu Lab H2D")=="Livi (H2D)");
@@ -265,16 +267,33 @@ int main(){
     lv_obj_set_flex_flow(parent,LV_FLEX_FLOW_COLUMN);page_ui::lock(parent);
     lv_style_init(&cardStyle);lv_style_set_border_width(&cardStyle,1);
     buildAlertsPage(parent);
-    alertItemCount=8;
-    for(int i=0;i<8;i++){alertItems[i].title=String("Alert ")+String(i);alertItems[i].detail="Example details";}
+    AlertItem incoming[MAX_ALERTS];
+    for(int i=0;i<9;i++){incoming[i].id=String(i);incoming[i].title=String("Low filament: Slot ")+String(i+1);incoming[i].detail="Example details";incoming[i].severity="danger";incoming[i].source="spooly";incoming[i].slotLabel=String(i+1);}
+    ui_update_alerts(incoming,9);
     refreshAlertsPage();lv_obj_update_layout(lv_scr_act());
     auto *list=lv_obj_get_child(alertsRoot,0);
     checkRows(list,"Alerts first");assert(contained(alertsRoot,alertsNav.root));
-    for(int i=0;i<8;i++)assert(lv_obj_has_flag(alertRows[i].root,LV_OBJ_FLAG_HIDDEN)==(i>=4));
+    for(int i=0;i<9;i++)assert(lv_obj_has_flag(alertRows[i].root,LV_OBJ_FLAG_HIDDEN)==(i>=4));
+    assert(contained(alertRows[0].root,alertRows[0].ackButton));
+    assert(contained(alertRows[0].ackButton,alertRows[0].ackLabel));
+    click(alertRows[0].ackButton);
+    assert(alertItems[0].acknowledged && !alertItems[1].acknowledged && headerRefreshes==1);
+    assert(lv_obj_has_state(alertRows[0].ackButton,LV_STATE_DISABLED));
+    assert(String(lv_label_get_text(alertRows[0].ackLabel))=="Acknowledged");
+    ui_update_alerts(incoming,9);
+    assert(alertItems[0].acknowledged);
+    assert(alert_acknowledgment::hasSlotAlert(alertItems,alertItemCount,String("1")));
+    // Pending redraw must not acknowledge a newly reordered alert.
+    std::swap(incoming[1],incoming[2]);ui_update_alerts(incoming,9);
+    click(alertRows[1].ackButton);assert(!alertItems[1].acknowledged);
+    click(alertRows[1].ackButton);assert(alertItems[1].acknowledged);
+    capture("alerts-acknowledge.ppm");
     click(alertsNav.next);assert(alertsPage==1);checkRows(list,"Alerts second");
-    for(int i=0;i<8;i++)assert(lv_obj_has_flag(alertRows[i].root,LV_OBJ_FLAG_HIDDEN)==(i<4));
-    alertItemCount=3;refreshAlertsPage();assert(alertsPage==0&&lv_obj_has_flag(alertsNav.root,LV_OBJ_FLAG_HIDDEN));checkRows(list,"Alerts shrink");
-    alertItemCount=0;refreshAlertsPage();assert(!lv_obj_has_flag(alertsEmpty,LV_OBJ_FLAG_HIDDEN));
+    for(int i=0;i<9;i++)assert(lv_obj_has_flag(alertRows[i].root,LV_OBJ_FLAG_HIDDEN)==(i<4||i>=8));
+    click(alertsNav.next);assert(alertsPage==2);checkRows(list,"Alerts third");
+    assert(!lv_obj_has_flag(alertRows[8].root,LV_OBJ_FLAG_HIDDEN));
+    ui_update_alerts(incoming,3);refreshAlertsPage();assert(alertsPage==0&&lv_obj_has_flag(alertsNav.root,LV_OBJ_FLAG_HIDDEN));checkRows(list,"Alerts shrink");
+    ui_update_alerts(nullptr,0);refreshAlertsPage();assert(!lv_obj_has_flag(alertsEmpty,LV_OBJ_FLAG_HIDDEN));
     lv_obj_del(parent);
   }
   puts("Native LVGL: first run, masked API key, data-source selection and retention, all settings panes, page boundaries, unsaved field retention, keyboard save/cancel, all timezone pages, 12 printers, 21 WiFi networks, WiFi password keyboard, and alerts page navigation/shrink/empty passed.");

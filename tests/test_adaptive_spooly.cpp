@@ -66,12 +66,15 @@ int main() {
      assert(a["title"]==("Low filament: Slot "+std::to_string(n)));
      assert(a["id"]==("H:33-"+std::to_string(n)));
      assert(a["severity"]=="danger");
+     assert(a["slot_label"]==("33-"+std::to_string(n)));
+     assert(a["instance"]=="abc");
      auto slot=out["printers"][0]["ams"][(n-1)/4]["slots"][(n-1)%4];
      assert(slot["spooly_raw_slot"]==(std::string(rawPrefix)+std::to_string(n)));
      assert(slot["spooly_slot_id"]==("opaque-"+std::to_string(n)));
    }
    auto other=out["printers"][1]["alerts"][0];
    assert(other["title"]=="Low filament: T1" && other["severity"]=="warn");
+   assert(other["slot_label"]=="T1" && other["instance"]=="xyz");
  }
  std::cout<<"Adaptive geometry, Spooly mapping and H3C alert labels passed\n";
 }
