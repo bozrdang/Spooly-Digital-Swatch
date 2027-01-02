@@ -1,6 +1,11 @@
 # Changelog
 
-All versions below use the `0.24.1-ha.N` version series. **Current release: v0.24.1-ha.46 for Waveshare 7B.** Historical entries describe the firmware at the time of each change, not current installation guidance or guarantees about current behavior. Older published releases remain available; the previous Markdown notes remain available in Git history. For current installation and updates see [INSTALLATION.md](INSTALLATION.md).
+All versions below use the `0.24.1-ha.N` version series. **Current release: v0.24.1-ha.47 for Waveshare 7B.** Historical entries describe the firmware at the time of each change, not current installation guidance or guarantees about current behavior. Older published releases remain available; the previous Markdown notes remain available in Git history. For current installation and updates see [INSTALLATION.md](INSTALLATION.md).
+
+## Changes in ha.47 (yellow assignment prompts)
+- Loaded, unassigned Spooly slots use a golden-yellow border, subtle tinted glass and swatch, material text matching the muted Empty color, and yellow **Spooly is asking** beneath Unassigned. Explicitly empty and unreported/unknown slots retain their previous subdued styling; assigned cards retain normal and orange printing borders.
+- Preserve the enhanced slots API, color data, assignment/NFC flows, critical header alerts, acknowledgment and original salmon critical quantity text. Apply the corresponding compact prompt to grouped layouts beyond nine slots.
+- Native tests verify all 1–9 adaptive layouts, prompt geometry, same-text state changes, and no-color/assigned/empty restoration; the 7B build and firmware images are verified. Physical-device testing remains pending.
 
 ## Changes in ha.46 (printer-reported unassigned filament)
 - Use the enhanced [Spooly slots API](https://spooly.eu/en/docs/api/slots.md) `loaded` and `reported` fields in Spooly Direct. Loaded, unassigned slots show printer-reported material and color swatches with a muted Unassigned label, without fictitious inventory quantities, manufacturer or color names. Explicitly unloaded, unassigned slots show Empty; absent data retains the old Unassigned fallback.

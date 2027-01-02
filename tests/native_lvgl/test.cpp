@@ -46,7 +46,7 @@ int main(){
   auto *header=gridLabel(screen,&lv_font_montserrat_28,COL_ORANGE,LV_TEXT_ALIGN_LEFT);
   lv_obj_set_pos(header,8,8);lv_obj_set_width(header,300);lv_label_set_text(header,"AMS View");
   auto *state=gridLabel(screen,&lv_font_montserrat_18,COL_TEXT,LV_TEXT_ALIGN_CENTER);
-  lv_obj_set_pos(state,165,15);lv_obj_set_width(state,W-327);lv_label_set_text(state,"Harvey  printing  42%");
+  lv_obj_set_pos(state,165,15);lv_obj_set_width(state,W-327);lv_label_set_text(state,"Angus (H3C)   printing  83%");
   auto *logo=createSpoolyLogo(screen);lv_obj_set_pos(logo,W-152,9);
   auto *menu=plainBox(screen);gridBoxColor(menu,COL_SURFACE_2,LV_OPA_COVER,8);lv_obj_set_pos(menu,W-54,7);lv_obj_set_size(menu,44,36);
   lv_obj_set_style_border_color(menu,lv_color_hex(COL_BORDER),0);lv_obj_set_style_border_width(menu,1,0);
@@ -296,26 +296,93 @@ int main(){
     lv_obj_set_style_bg_opa(b.swatch,LV_OPA_COVER,0);
   }
   puts("Unassigned styling, same-text transitions, opaque fill hiding, card resizing and full assigned restoration verified for all 1-9 slot layouts.");
+  // Every layout: loaded/unknown-color/assigned/empty transitions, including
+  // an unchanged heading and a resize while the prompt is visible.
+  {
+    auto &b=bays[0];
+    assert(assignmentBorderInk(false,true)==COL_ASK_BORDER);
+    assert(assignmentBorderInk(true,false)==COL_ORANGE);
+    assert(assignmentBorderInk(false,false)==COL_BORDER);
+    b.fill=plainBox(b.swatch);gridBoxColor(b.fill,0x37734D);
+    lv_obj_set_size(b.fill,lv_pct(100),lv_pct(100));lv_obj_move_background(b.fill);
+    for(int height:{H-124,H-92,H-58})for(int n=1;n<=9;++n){
+      placeAdaptiveBay(b,adaptive_layout::bounds(n,0,W-8,height));
+      setAdaptiveGlass(b,false);
+      setAdaptiveText(b,"PLA Carbon Fiber","",false);setAdaptiveBrand(b,"");
+      setAdaptiveAsking(b,true);setAdaptiveWeightLayout(b,false,true);
+      lv_obj_set_style_border_color(b.root,lv_color_hex(assignmentBorderInk(false,true)),0);
+      lv_label_set_text(b.weight,"Unassigned");lv_label_set_text(b.pct,"");
+      setBrandHidden(b.bar,true);
+      lv_obj_update_layout(screen);
+      assert(b.asking&&!b.quiet&&!lv_obj_has_flag(b.askTint,LV_OBJ_FLAG_HIDDEN));
+      assert(!lv_obj_has_flag(b.askLabel,LV_OBJ_FLAG_HIDDEN));
+      assert(!strcmp(lv_label_get_text(b.askLabel),"Spooly is asking"));
+      assert(lv_obj_get_style_text_color(b.name,0).full==lv_color_hex(COL_EMPTY_LABEL).full);
+      assert(lv_obj_get_style_text_color(b.material,0).full==lv_color_hex(COL_EMPTY_LABEL).full);
+      assert(lv_obj_get_style_text_color(b.askLabel,0).full==lv_color_hex(COL_ASK_TEXT).full);
+      assert(lv_obj_get_style_bg_img_recolor_opa(b.glass,0)==ASK_GLASS_OPACITY);
+      assert(lv_obj_get_style_border_color(b.root,0).full==lv_color_hex(COL_ASK_BORDER).full);
+      assert(lv_obj_get_style_border_post(b.root,0));
+      lv_area_t card,name,weight,asking,swatch,tint;
+      lv_obj_get_coords(b.root,&card);lv_obj_get_coords(b.name,&name);
+      lv_obj_get_coords(b.weight,&weight);lv_obj_get_coords(b.askLabel,&asking);
+      lv_obj_get_coords(b.swatch,&swatch);lv_obj_get_coords(b.askTint,&tint);
+      assert(name.y2<weight.y1&&weight.y2<asking.y1&&asking.y2<card.y2);
+      assert(tint.x1==swatch.x1&&tint.x2==swatch.x2&&tint.y1==swatch.y1&&tint.y2==swatch.y2);
+      assert(lv_obj_get_index(b.askTint)>lv_obj_get_index(b.fill)&&lv_obj_get_index(b.askTint)<lv_obj_get_index(b.slotBadge));
+      assert(!lv_obj_has_flag(b.askTint,LV_OBJ_FLAG_CLICKABLE)&&!lv_obj_has_flag(b.askLabel,LV_OBJ_FLAG_CLICKABLE));
+      placeAdaptiveBay(b,adaptive_layout::bounds(n,0,W-8,H-58));
+      lv_obj_update_layout(screen);
+      lv_obj_get_coords(b.root,&card);lv_obj_get_coords(b.weight,&weight);lv_obj_get_coords(b.askLabel,&asking);
+      assert(weight.y2<asking.y1&&asking.y2<card.y2);
+      // Reported but no actual color: keep yellow body/banner, no false swatch.
+      setAdaptiveText(b,"PLA Carbon Fiber","",true);setAdaptiveAsking(b,true);
+      assert(b.asking&&b.quiet&&lv_obj_has_flag(b.askTint,LV_OBJ_FLAG_HIDDEN));
+      assert(!lv_obj_has_flag(b.askLabel,LV_OBJ_FLAG_HIDDEN));
+      // Same material text restored to regular ink when assigned.
+      setAdaptiveText(b,"PLA Carbon Fiber","",false);setAdaptiveAsking(b,false);
+      setAdaptiveGlass(b,true);setAdaptiveWeightLayout(b,true,false);
+      lv_obj_set_style_border_color(b.root,lv_color_hex(assignmentBorderInk(true,false)),0);
+      assert(!b.asking&&lv_obj_has_flag(b.askLabel,LV_OBJ_FLAG_HIDDEN)&&lv_obj_has_flag(b.askTint,LV_OBJ_FLAG_HIDDEN));
+      assert(lv_obj_get_style_bg_img_recolor_opa(b.glass,0)==LV_OPA_TRANSP);
+      assert(lv_obj_get_style_text_color(b.name,0).full==lv_color_hex(COL_TEXT).full);
+      assert(lv_obj_get_style_border_color(b.root,0).full==lv_color_hex(COL_ORANGE).full);
+      setAdaptiveGlass(b,false);setAdaptiveText(b,"Empty","",true);setAdaptiveAsking(b,false);
+      lv_obj_set_style_border_color(b.root,lv_color_hex(assignmentBorderInk(false,false)),0);
+      assert(b.quiet&&lv_obj_has_flag(b.askLabel,LV_OBJ_FLAG_HIDDEN));
+      assert(lv_obj_get_style_text_color(b.name,0).full==lv_color_hex(COL_EMPTY_LABEL).full);
+      assert(lv_obj_get_style_border_color(b.root,0).full==lv_color_hex(COL_BORDER).full);
+      setAdaptiveText(b,"Unassigned","",true);setAdaptiveAsking(b,false);
+      assert(!b.asking&&lv_obj_has_flag(b.askLabel,LV_OBJ_FLAG_HIDDEN));
+    }
+    lv_obj_del(b.fill);b.fill=nullptr;setAdaptiveText(b,"PLA","",false);
+    lv_obj_set_style_bg_opa(b.swatch,LV_OPA_COVER,0);
+  }
+  puts("Loaded/unassigned prompt: yellow border and tint, muted headings, no-color fallback, prompt geometry and complete assignment/empty restoration verified across all 1-9 layouts.");
+
 #endif
   const int numbers[]={2,4,6,8,1,3,5,7,9};
-  const bool assigned[]={false,true,true,true,false,false,true,false,true};
-  const char *names[]={"","Forest Green","Silk Silver","Matte Terracotta","","","Carbon Black","","Warm White"};
-  const char *materials[]={"","PETG","PLA Silk","PLA Matte","","","PLA Carbon Fiber","","ASA"};
-  const char *brands[]={"","Bambu Lab","Snapmaker","Cookiecad","","","ELEGOO","","SUNLU"};
-  const int grams[]={-1,613,415,169,-1,-1,571,-1,440};
-  uint32_t colors[]={COL_SWATCH_EMPTY,0x37734D,0xB2B6BB,0xAC634D,COL_SWATCH_EMPTY,COL_SWATCH_EMPTY,0x2B2B2D,COL_SWATCH_EMPTY,0xF0E7D6};
+  const bool assigned[]={false,false,true,false,false,false,false,true,true};
+  const bool asking[]={true,true,false,false,true,true,false,false,false};
+  const char *names[]={"","","Black","","","","","Silk Silver","Warm White"};
+  const char *materials[]={"PLA","PETG","PLA","","PLA Matte","PLA","","PLA Silk","ASA"};
+  const char *brands[]={"","","SUNLU","","","","","Bambu Lab","TINMORRY"};
+  const int grams[]={-1,-1,439,-1,-1,-1,-1,571,881};
+  uint32_t colors[]={0x5A8052,0xE8E2CF,0x2B2B2D,COL_SWATCH_EMPTY,0xBD6A46,0xD9D3C7,COL_SWATCH_EMPTY,0xB2B6BB,0xE4DFD5};
   for(int j=0;j<9;j++){
     const int n=numbers[j],i=n-1;auto &b=bays[j];char num[8];snprintf(num,8,"%d",n);
     placeAdaptiveBay(b,adaptive_layout::bounds(9,j,W-8,H-58));
     lv_obj_clear_flag(b.root,LV_OBJ_FLAG_HIDDEN);
     lv_label_set_text(b.slot,num);setAdaptiveSlotBadgeWidth(b,1);
-    setBrandHidden(b.statusBadge,n!=2);
-    setAdaptiveGlass(b,n==2);
-    lv_obj_set_style_border_color(b.root,lv_color_hex(n==2?COL_ORANGE:COL_BORDER),0);
-    setAdaptiveText(b,assigned[i]?materials[i]:"Unassigned",names[i],!assigned[i]);
+    setBrandHidden(b.statusBadge,n!=3);
+    setAdaptiveGlass(b,n==3);
+    lv_obj_set_style_border_color(b.root,lv_color_hex(assignmentBorderInk(n==3,asking[i])),0);
+    setAdaptiveText(b,assigned[i]||asking[i]?materials[i]:"Empty",names[i],!assigned[i]&&!asking[i]);
+    setAdaptiveAsking(b,asking[i]);
     setAdaptiveBrand(b,brands[i]);
     char amount[32]="",pct[16]="";
     if(assigned[i]){snprintf(amount,sizeof(amount),"%d g",grams[i]);snprintf(pct,sizeof(pct),"%d%%",(grams[i]+5)/10);}
+    if(asking[i])snprintf(amount,sizeof(amount),"Unassigned");
     lv_label_set_text(b.weight,amount);lv_label_set_text(b.pct,pct);
     setAdaptiveWeightLayout(b,assigned[i],!assigned[i]);
     lv_obj_set_style_bg_color(b.swatch,lv_color_hex(colors[i]),0);
@@ -324,8 +391,8 @@ int main(){
       lv_bar_set_value(b.bar,grams[i]/10,LV_ANIM_OFF);
       lv_obj_set_style_bg_color(b.bar,lv_color_hex(n==4?COL_WARN:COL_ACCENT),LV_PART_INDICATOR);
     }
-    lv_obj_set_style_text_color(b.weight,lv_color_hex(n==4?COL_WARN:COL_TEXT),0);
-    lv_obj_set_style_text_color(b.pct,lv_color_hex(n==4?COL_WARN:COL_TEXT),0);
+    lv_obj_set_style_text_color(b.weight,lv_color_hex(asking[i]?COL_EMPTY_LABEL:COL_TEXT),0);
+    lv_obj_set_style_text_color(b.pct,lv_color_hex(asking[i]?COL_EMPTY_LABEL:COL_TEXT),0);
   }
   lv_obj_update_layout(screen);lv_refr_now(nullptr);
   FILE *f=fopen("adaptive-preview.ppm","wb");assert(f);

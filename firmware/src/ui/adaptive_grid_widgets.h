@@ -65,6 +65,7 @@ static AdaptiveGlassTexture adaptiveGlassNormal,adaptiveGlassActive;
 struct AdaptiveBay {
   lv_obj_t *root=nullptr,*glass=nullptr,*slotBadge=nullptr,*statusBadge=nullptr,*slotGlint=nullptr;
   lv_obj_t *slot=nullptr,*status=nullptr,*swatch=nullptr,*shine=nullptr,*seam=nullptr;
+  lv_obj_t *askTint=nullptr,*askLabel=nullptr;
   lv_obj_t *name=nullptr,*material=nullptr,*brand=nullptr,*brandLogo=nullptr,*weight=nullptr,*pct=nullptr,*bar=nullptr;
   const manufacturer_logos::Logo *manufacturer=nullptr;
   // Live and demo surfaces must never share a mutable tiled image.
@@ -77,7 +78,7 @@ struct AdaptiveBay {
   SwatchPaint paint;
   uint32_t sig=0;
   int w=0,h=0,slotBadgeWidth=0;
-  bool active=false,glassReady=false,quiet=false;
+  bool active=false,glassReady=false,quiet=false,asking=false;
 };
 lv_obj_t *plainBox(lv_obj_t *parent) {
   auto *o=lv_obj_create(parent); lv_obj_remove_style_all(o);
@@ -104,7 +105,7 @@ void setAdaptiveGlass(AdaptiveBay& b,bool active,bool force=false) {
   const uint32_t top=active?COL_ACTIVE_CARD:COL_SURFACE;
   auto& texture=active?*b.activeTexture:*b.normalTexture;
   const lv_img_dsc_t* src=texture.get(b.h,top,active?COL_ACTIVE_GLASS_BOTTOM:COL_GLASS_BOTTOM);
-  lv_obj_set_style_bg_color(b.glass,lv_color_hex(top),0);
+  lv_obj_set_style_bg_color(b.glass,b.asking?lv_color_mix(lv_color_hex(COL_ASK_TINT),lv_color_hex(top),ASK_GLASS_OPACITY):lv_color_hex(top),0);
   lv_obj_set_style_bg_img_src(b.glass,src,0);
   b.glassReady=src!=nullptr;
   lv_obj_invalidate(b.glass);
@@ -121,6 +122,10 @@ void buildAdaptiveBay(AdaptiveBay& b,lv_obj_t *parent) {
   lv_obj_set_style_bg_img_tiled(b.glass,true,0);
   lv_obj_set_style_bg_img_opa(b.glass,LV_OPA_COVER,0);
   b.swatch=plainBox(b.root);gridBoxColor(b.swatch,COL_SWATCH_EMPTY);
+  // Separate tint layer keeps the reported color and cached fill data intact.
+  b.askTint=plainBox(b.swatch);gridBoxColor(b.askTint,COL_ASK_TINT,ASK_SWATCH_OPACITY);
+  lv_obj_set_size(b.askTint,lv_pct(100),lv_pct(100));
+  lv_obj_add_flag(b.askTint,LV_OBJ_FLAG_HIDDEN);
   // The parent owns the corner clipping, keeping the top bar full width.
   b.shine=plainBox(b.swatch);gridBoxColor(b.shine,0xFFFFFF,LV_OPA_20,2);
   b.slotBadge=plainBox(b.swatch);
@@ -161,6 +166,13 @@ void buildAdaptiveBay(AdaptiveBay& b,lv_obj_t *parent) {
   lv_obj_add_flag(b.brand,LV_OBJ_FLAG_HIDDEN);
   b.weight=gridLabel(b.root,&lv_font_montserrat_18,COL_TEXT,LV_TEXT_ALIGN_LEFT);
   b.pct=gridLabel(b.root,&lv_font_montserrat_14,COL_MUTED,LV_TEXT_ALIGN_RIGHT);
+#if defined(BOARD_WAVESHARE_S3_LCD7B)
+  b.askLabel=gridLabel(b.root,&lv_font_montserrat_16,COL_ASK_TEXT,LV_TEXT_ALIGN_LEFT);
+#else
+  b.askLabel=gridLabel(b.root,&lv_font_montserrat_12,COL_ASK_TEXT,LV_TEXT_ALIGN_LEFT);
+#endif
+  lv_label_set_text(b.askLabel,"Spooly is asking");
+  lv_obj_add_flag(b.askLabel,LV_OBJ_FLAG_HIDDEN);
   b.bar=lv_bar_create(b.root);
   lv_obj_remove_style_all(b.bar);
   lv_bar_set_range(b.bar,0,100);
@@ -183,6 +195,7 @@ void setBrandHidden(lv_obj_t *obj,bool hidden) {
 // swatch, so hiding only the parent background would leave the banner visible.
 void setAdaptiveQuiet(AdaptiveBay& b,bool quiet) {
   if(b.fill) setBrandHidden(b.fill,quiet);
+  setBrandHidden(b.askTint,!b.asking||quiet);
   if(b.quiet==quiet)return;
   b.quiet=quiet;
   lv_obj_set_style_bg_opa(b.swatch,(quiet||b.fill)?LV_OPA_TRANSP:LV_OPA_COVER,0);
@@ -238,6 +251,20 @@ void setAdaptiveSlotBadgeWidth(AdaptiveBay& b,int labelChars) {
 }
 void setAdaptiveWeightLayout(AdaptiveBay& b,bool hasPercent,bool smallText) {
   if(b.w<=0||b.h<=0) return;
+  if(b.asking) {
+#if defined(BOARD_WAVESHARE_S3_LCD7B)
+    lv_obj_set_style_text_font(b.weight,&lv_font_montserrat_16,0);
+    lv_obj_set_pos(b.weight,10,b.h-52);
+    lv_obj_set_pos(b.askLabel,10,b.h-29);
+#else
+    lv_obj_set_style_text_font(b.weight,&lv_font_montserrat_12,0);
+    lv_obj_set_pos(b.weight,10,b.h-42);
+    lv_obj_set_pos(b.askLabel,10,b.h-23);
+#endif
+    lv_obj_set_width(b.weight,b.w-20);
+    lv_obj_set_width(b.askLabel,b.w-20);
+    return;
+  }
 #if defined(BOARD_WAVESHARE_S3_LCD7B)
   const auto *font=smallText?&lv_font_montserrat_16:b.h>=300?&lv_font_montserrat_28:&lv_font_montserrat_22;
 #else
@@ -266,7 +293,7 @@ void layoutAdaptiveText(AdaptiveBay& b) {
   const auto *font=b.quiet?&lv_font_montserrat_18:h>=225?&material_bold::bold28:h>=185?&material_bold::bold22:&material_bold::bold18;
   const auto *colorFont=b.quiet?&lv_font_montserrat_16:h>=225?&color_italic::italic18:&color_italic::italic16;
   const auto *brandFont=&lv_font_montserrat_18;
-  const int weightY=h-46;
+  const int weightY=h-(b.asking?52:46);
   // Reserve a color line and the anchored manufacturer row before allowing
   // two material lines. Try successively smaller bold fonts if necessary.
   const int colorReserve=b.colorName.empty()?0:colorFont->line_height;
@@ -296,17 +323,17 @@ void layoutAdaptiveText(AdaptiveBay& b) {
   const auto *font=b.quiet?&lv_font_montserrat_14:h>=260?&lv_font_montserrat_22:&lv_font_montserrat_18;
   const auto *colorFont=h>=260?&lv_font_montserrat_16:&lv_font_montserrat_14;
   const auto *brandFont=&lv_font_montserrat_12;
-  const int weightY=h-37;
+  const int weightY=h-(b.asking?42:37);
   const int nameHeight=font->line_height;
   lv_label_set_long_mode(b.name,LV_LABEL_LONG_DOT);
 #endif
   lv_obj_set_style_text_font(b.name,font,0);
-  lv_obj_set_style_text_color(b.name,lv_color_hex(b.quiet?COL_EMPTY_LABEL:COL_TEXT),0);
+  lv_obj_set_style_text_color(b.name,lv_color_hex((b.quiet||b.asking)?COL_EMPTY_LABEL:COL_TEXT),0);
   lv_obj_set_pos(b.name,pad,nameY);lv_obj_set_size(b.name,labelW,nameHeight);
   lv_label_set_text(b.name,b.heading.c_str());
   const int materialY=nameY+nameHeight+4;
   lv_obj_set_style_text_font(b.material,colorFont,0);
-  lv_obj_set_style_text_color(b.material,lv_color_hex(b.quiet?COL_EMPTY_LABEL:COL_TEXT),0);
+  lv_obj_set_style_text_color(b.material,lv_color_hex((b.quiet||b.asking)?COL_EMPTY_LABEL:COL_TEXT),0);
   int colorHeight=colorFont->line_height;
 #if defined(BOARD_WAVESHARE_S3_LCD7B)
   // Allow two color lines only if they won't take space from the logo.
@@ -341,6 +368,30 @@ void setAdaptiveText(AdaptiveBay& b,const char *heading,const char *colorName,bo
   b.heading=heading;
   b.colorName=colorName;
   layoutAdaptiveText(b);
+}
+
+// Call after swatch and text updates; the flag is only set for known/reported
+// physical filament, not every null inventory assignment.
+void setAdaptiveAsking(AdaptiveBay& b,bool asking) {
+  const bool changed=b.asking!=asking;
+  b.asking=asking;
+  if(changed) {
+    lv_obj_set_style_bg_img_recolor(b.glass,lv_color_hex(COL_ASK_TINT),0);
+    lv_obj_set_style_bg_img_recolor_opa(b.glass,asking?ASK_GLASS_OPACITY:LV_OPA_TRANSP,0);
+    setAdaptiveGlass(b,b.active,true);
+    layoutAdaptiveText(b);
+    setBrandHidden(b.askLabel,!asking);
+    if(asking) setAdaptiveWeightLayout(b,false,true);
+  }
+  setBrandHidden(b.askTint,!asking||b.quiet);
+  if(asking&&!b.quiet) {
+    // The actual swatch renderer may have just created new fill/effect layers.
+    // Tint the color softly but leave the raised badge and labels unaffected.
+    lv_obj_move_foreground(b.askTint);
+    lv_obj_move_foreground(b.shine);
+    lv_obj_move_foreground(b.slotBadge);
+    lv_obj_move_foreground(b.statusBadge);
+  }
 }
 
 void placeAdaptiveBay(AdaptiveBay& b,const adaptive_layout::Rect& rect) {
@@ -387,4 +438,5 @@ void placeAdaptiveBay(AdaptiveBay& b,const adaptive_layout::Rect& rect) {
   lv_obj_set_pos(b.pct,w-55,h-34);lv_obj_set_width(b.pct,45);
 #endif
   lv_obj_set_pos(b.bar,pad,h-10);lv_obj_set_size(b.bar,w-2*pad,4);
+  if(b.asking)setAdaptiveWeightLayout(b,false,true);
 }

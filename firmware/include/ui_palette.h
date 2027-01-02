@@ -37,11 +37,21 @@ constexpr uint32_t COL_ACTIVE_GLASS_BOTTOM = 0x3E2B20;
 constexpr uint32_t COL_SWATCH_BADGE = 0x21160F;
 constexpr uint32_t COL_SWATCH_EMPTY = 0x302015;
 constexpr uint32_t COL_EMPTY_LABEL  = 0xB1A092;  // unassigned slot text
+// Printer-reported, loaded spools still awaiting inventory assignment.
+constexpr uint32_t COL_ASK_BORDER = 0xC6AE56;
+constexpr uint32_t COL_ASK_TINT = 0xB6AD4A;
+constexpr uint32_t COL_ASK_TEXT = 0xE4CA64;
+constexpr uint32_t COL_ASK_GROUP_BG = 0x625034;
+constexpr uint8_t ASK_GLASS_OPACITY = 46;
+constexpr uint8_t ASK_SWATCH_OPACITY = 20;
 constexpr uint32_t COL_EMPTY_BADGE_BORDER = 0x917B69;
 constexpr uint32_t COL_SPOOL_HUB     = 0x80654D;
-// Slot outlines indicate printing, never an alert or spool fill threshold.
+// Slot outlines indicate printing or an outstanding assignment, never an alert/weight threshold.
 constexpr uint32_t slotBorderInk(bool printing,uint32_t normal=COL_BORDER) {
   return printing ? COL_ORANGE : normal;
+}
+constexpr uint32_t assignmentBorderInk(bool printing,bool asking,uint32_t normal=COL_BORDER) {
+  return asking ? COL_ASK_BORDER : slotBorderInk(printing,normal);
 }
 constexpr uint32_t spoolAmountInk(int percent,int critical,int low,uint32_t normal=COL_TEXT) {
   return percent>=0&&percent<critical ? COL_DANGER :

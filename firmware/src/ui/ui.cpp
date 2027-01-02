@@ -108,6 +108,8 @@ struct OverviewBay {
   lv_obj_t *remainingBar = nullptr;
   lv_obj_t *pct = nullptr;
   lv_obj_t *brand = nullptr;
+  lv_obj_t *askTint = nullptr;
+  lv_obj_t *assignmentPrompt = nullptr;
   SwatchPaint paint;
   uint32_t swatchSig = 0;
 };
@@ -1988,16 +1990,19 @@ void refreshOverviewBayContent(OverviewBay &bay, const OverviewSlot &slot,
   }
 
   if (slot.empty) {
-    setBgColorIfChanged(bay.root, COL_AMS_CARD);
-    setBorderColorIfChanged(bay.root, COL_DIM);
-    setBorderWidthIfChanged(bay.root, 1);
     const bool reported=slot.unassigned&&slot.reportedFilament;
+    setBgColorIfChanged(bay.root, reported?COL_ASK_GROUP_BG:COL_AMS_CARD);
+    setBorderColorIfChanged(bay.root, assignmentBorderInk(false,reported,COL_DIM));
+    setBorderWidthIfChanged(bay.root, reported?2:1);
     const bool reportedColor=reported&&slot.colorCount>0;
     applyColorSwatch(bay.swatch, &bay.swatchFill, &bay.frost, &bay.highlight, &bay.overlay,
                      &bay.paint, bay.swatchSig, reportedColor?slot.colors:nullptr,
                      reportedColor?slot.colorCount:0, reportedColor?slot.colorStyle:SwatchStyle::Flat,
                      SwatchFinish::None, SwatchSparkle::None, SwatchFiber::None,
                      reportedColor?slot.colors[0]:COL_AMS_SOFT, !reportedColor);
+    setHiddenIfChanged(bay.askTint,!reportedColor);
+    if(reportedColor)lv_obj_move_foreground(bay.askTint);
+    setHiddenIfChanged(bay.assignmentPrompt,!reported);
     setTextColorIfChanged(bay.bayLabel, COL_MUTED);
     if (bay.bayLabel) {
       lv_obj_move_foreground(bay.bayLabel);
@@ -2008,14 +2013,15 @@ void refreshOverviewBayContent(OverviewBay &bay, const OverviewSlot &slot,
     if (bay.material) {
       lv_obj_move_foreground(bay.material);
     }
-    setHiddenIfChanged(bay.desc, !reported);
-    if(reported)setLabelIfChanged(bay.desc, String("Unassigned"));
+    setHiddenIfChanged(bay.desc, true);
     setHiddenIfChanged(bay.remainingRow, true);
     return;
   }
 
   const uint32_t color = slot.colorCount > 0 ? slot.colors[0] : parseColor(slot.color);
   const uint32_t ink = swatchInk(color);
+  setHiddenIfChanged(bay.askTint,true);
+  setHiddenIfChanged(bay.assignmentPrompt,true);
   setBgColorIfChanged(bay.root, COL_AMS_SOFT);
   setBorderColorIfChanged(bay.root, slotBorderInk(slot.active&&!slot.empty));
   setBorderWidthIfChanged(bay.root, slot.active?2:1);
@@ -2136,7 +2142,7 @@ void refreshAdaptiveBay(int index) {
   // Keep material-only/unknown-color slots muted rather than painting a fake swatch.
   const bool quiet=slot.empty&&!(reported&&slot.colorCount>0);
   setAdaptiveGlass(b,active);
-  setBorderColorIfChanged(b.root,slotBorderInk(active));
+  setBorderColorIfChanged(b.root,assignmentBorderInk(active,reported));
   setBorderWidthIfChanged(b.root,2);
   const String label=bayLabelFor(unit,slot,ref.index);
   setLabelIfChanged(b.slot,label);
@@ -2158,6 +2164,7 @@ void refreshAdaptiveBay(int index) {
                      (slot.material.length()?slot.material:slot.colorName.length()?slot.colorName:String("Filament"));
   const String colorName=hasFilament&&slot.material.length()&&slot.colorName!=slot.material?slot.colorName:String("");
   setAdaptiveText(b,heading.c_str(),colorName.c_str(),quiet);
+  setAdaptiveAsking(b,reported);
   setAdaptiveBrand(b,slot.empty?"":slot.manufacturer.c_str());
   String amount,pct;
   if(!slot.empty) {
@@ -3133,6 +3140,11 @@ void buildOverviewBay(OverviewBay &bay, lv_obj_t *parent, bool withClimate) {
   lv_obj_clear_flag(bay.swatch, LV_OBJ_FLAG_SCROLLABLE);
   lv_obj_clear_flag(bay.swatch, LV_OBJ_FLAG_CLICKABLE);
 
+  bay.askTint=plainBox(bay.swatch);
+  gridBoxColor(bay.askTint,COL_ASK_TINT,ASK_SWATCH_OPACITY);
+  lv_obj_set_size(bay.askTint,lv_pct(100),lv_pct(100));
+  lv_obj_add_flag(bay.askTint, LV_OBJ_FLAG_IGNORE_LAYOUT|LV_OBJ_FLAG_HIDDEN);
+
   // Both labels float on the color. A flex child in this row never settles and
   // the redraw starves RGB scanout, which leaves the glass black.
   bay.bayLabel = lv_label_create(bay.swatch);
@@ -3179,6 +3191,21 @@ void buildOverviewBay(OverviewBay &bay, lv_obj_t *parent, bool withClimate) {
     lv_obj_set_style_pad_hor(bay.climate, 6, 0);
     lv_obj_add_flag(bay.climate, LV_OBJ_FLAG_HIDDEN);
   }
+
+  bay.assignmentPrompt = plainBox(bay.root);
+  lv_obj_set_width(bay.assignmentPrompt,lv_pct(100));
+  lv_obj_set_height(bay.assignmentPrompt,LV_SIZE_CONTENT);
+  lv_obj_set_style_pad_hor(bay.assignmentPrompt,3,0);
+  lv_obj_set_style_pad_bottom(bay.assignmentPrompt,4,0);
+  lv_obj_set_flex_flow(bay.assignmentPrompt,LV_FLEX_FLOW_COLUMN);
+  for(const auto *text:{"Unassigned","Spooly is asking"}) {
+    auto *label=gridLabel(bay.assignmentPrompt,&lv_font_montserrat_12,
+        strcmp(text,"Unassigned")==0?COL_EMPTY_LABEL:COL_ASK_TEXT,LV_TEXT_ALIGN_LEFT);
+    lv_obj_set_width(label,lv_pct(100));
+    lv_label_set_long_mode(label,LV_LABEL_LONG_WRAP);
+    lv_label_set_text(label,text);
+  }
+  lv_obj_add_flag(bay.assignmentPrompt,LV_OBJ_FLAG_HIDDEN);
 
   bay.remainingRow = lv_obj_create(bay.root);
   lv_obj_remove_style_all(bay.remainingRow);

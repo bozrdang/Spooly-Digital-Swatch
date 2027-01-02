@@ -2,13 +2,13 @@
 
 An independent, Spooly-connected fork of [Filaman Digital Swatches](https://github.com/wolfrage76/Filaman-Digital-Swatches) for the **Waveshare ESP32-S3-Touch-LCD-7B** (1024 × 600, 16 MB flash, 8 MB PSRAM).
 
-**Current firmware: v0.24.1-ha.46** · [Firmware releases](https://github.com/bozrdang/Spooly-Digital-Swatch/releases) · [Repository downloads](releases/v0.24.1-ha.46/) · [Installation instructions](INSTALLATION.md)
+**Current firmware: v0.24.1-ha.47** · [Firmware releases](https://github.com/bozrdang/Spooly-Digital-Swatch/releases) · [Repository downloads](releases/v0.24.1-ha.47/) · [Installation instructions](INSTALLATION.md)
 
 ## Interface preview
 
 Screenshots rendered from the Waveshare 7B firmware (1024 × 600) using sample data.
 
-**Nine-slot H3C layout** — active printing, filament colors, brand logos and unassigned slots.
+**Nine-slot H3C layout** — active printing, filament colors, brand logos, empty slots, and yellow-highlighted loaded slots awaiting assignment.
 
 ![Nine-slot H3C AMS View with active printing and unassigned slots](docs/images/spooly-7b-ams-9-slots.png)
 
@@ -21,11 +21,11 @@ Screenshots rendered from the Waveshare 7B firmware (1024 × 600) using sample d
 - Direct [Spooly.eu](https://spooly.eu) integration; no Home Assistant, MQTT broker, Bambuddy, Spoolman or printer LAN-only mode required.
 - Adaptive 1–9 slot displays, with the H3C's four centered even-numbered slots behind the five odd-numbered slots.
 - Filament color swatches, bold material names, italic color names, 32 monochrome manufacturer logos, remaining weight and percentage, and active printing indicators.
-- Printer-reported material and color swatches on loaded but unassigned slots when provided by the enhanced Spooly `/slots` API; inventory quantities are shown only for assigned spools.
+- Printer-reported material and color swatches on loaded but unassigned slots when provided by the enhanced Spooly `/slots` API, with a golden-yellow outline, tinted glass, muted filament heading, and **Spooly is asking**. Inventory quantities are shown only for assigned spools.
 - Spool assignment, unassignment and storage-location selection with suitable Spooly API permissions.
 - Optional PN532 NFC reader on the 7B UART2 connector: scan an already-linked Spooly tag to find and confirm a spool assignment. Disabled by default. See [wiring and setup](INSTALLATION.md#optional-nfc-reader).
 - Color previews in assignment confirmations, side-by-side comparisons for reported color mismatches, and compact paged settings.
-- Printer names include the model when available, with optional per-printer model fallbacks in the local web console when Spooly returns no model; critical alerts replace the AMS View status header and open the Alerts page when tapped. H3C alert slot labels match the card numbering. Acknowledge alerts individually to hide their banners. Slot borders highlight printing only; critical remaining grams and percentage use the original salmon warning color.
+- Printer names include the model when available, with optional per-printer model fallbacks in the local web console when Spooly returns no model; critical alerts replace the AMS View status header and open the Alerts page when tapped. H3C alert slot labels match the card numbering. Acknowledge alerts individually to hide their banners. Slot borders highlight printing (orange) or a pending spool assignment (yellow), not alerts; critical remaining grams and percentage use the original salmon warning color.
 - A demonstration mode, adjustable white balance and independent display sleep timers.
 - On-screen firmware update notification and confirmed installation from this repository's official 7B releases.
 - Optional Home Assistant discovery and display-only control.
@@ -34,9 +34,9 @@ Screenshots rendered from the Waveshare 7B firmware (1024 × 600) using sample d
 
 | File | Use |
 | --- | --- |
-| [Factory firmware](https://github.com/bozrdang/Spooly-Digital-Swatch/releases/download/v0.24.1-ha.46/factory-waveshare-7b-spooly-ha.46.bin) | First installation on a stock 7B over USB at offset `0x0` |
-| [Application firmware](https://github.com/bozrdang/Spooly-Digital-Swatch/releases/download/v0.24.1-ha.46/firmware-waveshare-7b-spooly-ha.46.bin) | Update an already running 7B via its local web console |
-| [SHA-256 checksums](https://github.com/bozrdang/Spooly-Digital-Swatch/releases/download/v0.24.1-ha.46/SHA256SUMS) | Verify the downloaded images |
+| [Factory firmware](https://github.com/bozrdang/Spooly-Digital-Swatch/releases/download/v0.24.1-ha.47/factory-waveshare-7b-spooly-ha.47.bin) | First installation on a stock 7B over USB at offset `0x0` |
+| [Application firmware](https://github.com/bozrdang/Spooly-Digital-Swatch/releases/download/v0.24.1-ha.47/firmware-waveshare-7b-spooly-ha.47.bin) | Update an already running 7B via its local web console |
+| [SHA-256 checksums](https://github.com/bozrdang/Spooly-Digital-Swatch/releases/download/v0.24.1-ha.47/SHA256SUMS) | Verify the downloaded images |
 
 **Do not cross-flash** the 800 × 480 Waveshare 7 and the 1024 × 600 Waveshare 7B. Current releases target the 7B only.
 
