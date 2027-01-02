@@ -1,6 +1,10 @@
 # Changelog
 
-All versions below use the `0.24.1-ha.N` version series. **Current release: v0.24.1-ha.44 for Waveshare 7B.** Historical entries describe the firmware at the time of each change, not current installation guidance or guarantees about current behavior. Older published releases remain available; the previous Markdown notes remain available in Git history. For current installation and updates see [INSTALLATION.md](INSTALLATION.md).
+All versions below use the `0.24.1-ha.N` version series. **Current release: v0.24.1-ha.45 for Waveshare 7B.** Historical entries describe the firmware at the time of each change, not current installation guidance or guarantees about current behavior. Older published releases remain available; the previous Markdown notes remain available in Git history. For current installation and updates see [INSTALLATION.md](INSTALLATION.md).
+
+## Changes in ha.45 (simplified slot alerts)
+- Restore the original critical grams and percentage text color (`#F9A298`, salmon) across live cards and demo mode; preserve amber warnings, normal text, and thresholds.
+- Remove alert-specific card borders: slot outlines indicate printing only (orange while printing, standard otherwise), regardless of alert or acknowledgment state. Keep the dark crimson critical header, Alerts page, and acknowledgment lifecycle. Native alert, page, and adaptive display tests passed; physical display verification is pending.
 
 ## Changes in ha.44 (dark crimson slot alerts and critical text)
 - Affected slot borders now use the same dark crimson (`#8C2028`) as the critical AMS header background, instead of pastel salmon. The rounded glass card outline is drawn above the glass effect.

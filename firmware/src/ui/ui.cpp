@@ -1079,13 +1079,6 @@ bool stateContains(const String &state, const char *token) {
   return s.indexOf(token) >= 0;
 }
 
-bool slotHasAlert(const String &label) {
-  return alert_acknowledgment::hasSlotAlert(alertItems,alertItemCount,label);
-}
-uint32_t spoolBorderColor(const OverviewSlot &slot) {
-  return alert_acknowledgment::borderColor(alertItems,alertItemCount,slot.label,
-                                           slot.active&&!slot.empty,COL_BORDER,COL_ORANGE,COL_ALERT_CRIMSON);
-}
 uint32_t spoolAmountColor(int pct,uint32_t normal=COL_TEXT) {
   return spoolAmountInk(pct,config().spoolCritPct,config().spoolLowPct,normal);
 }
@@ -1773,9 +1766,9 @@ void refreshColumn(int column) {
   } else {
     applyOptionalStyle(widgets.root, 0, nullptr);
   }
-  const bool alerted=slotHasAlert(slot.slotLabel);
-  setBorderColorIfChanged(widgets.root,alerted?COL_ALERT_CRIMSON:slot.active?COL_ORANGE:slot.empty?COL_BORDER_SOFT:COL_BORDER);
-  setBorderWidthIfChanged(widgets.root,alerted?3:slot.active?2:1);
+  const bool active=slot.active&&!slot.empty;
+  setBorderColorIfChanged(widgets.root,slotBorderInk(active,slot.empty?COL_BORDER_SOFT:COL_BORDER));
+  setBorderWidthIfChanged(widgets.root,active?2:1);
 }
 
 void clearCardBinds() {
@@ -1996,8 +1989,8 @@ void refreshOverviewBayContent(OverviewBay &bay, const OverviewSlot &slot,
 
   if (slot.empty) {
     setBgColorIfChanged(bay.root, COL_AMS_CARD);
-    setBorderColorIfChanged(bay.root, slotHasAlert(slot.label)?COL_ALERT_CRIMSON:COL_DIM);
-    setBorderWidthIfChanged(bay.root, slotHasAlert(slot.label)?3:1);
+    setBorderColorIfChanged(bay.root, COL_DIM);
+    setBorderWidthIfChanged(bay.root, 1);
     applyColorSwatch(bay.swatch, &bay.swatchFill, &bay.frost, &bay.highlight, &bay.overlay,
                      &bay.paint, bay.swatchSig, nullptr, 0, SwatchStyle::Flat, SwatchFinish::None,
                      SwatchSparkle::None, SwatchFiber::None, COL_AMS_SOFT, true);
@@ -2018,8 +2011,8 @@ void refreshOverviewBayContent(OverviewBay &bay, const OverviewSlot &slot,
   const uint32_t color = slot.colorCount > 0 ? slot.colors[0] : parseColor(slot.color);
   const uint32_t ink = swatchInk(color);
   setBgColorIfChanged(bay.root, COL_AMS_SOFT);
-  setBorderColorIfChanged(bay.root, spoolBorderColor(slot));
-  setBorderWidthIfChanged(bay.root, slotHasAlert(slot.label)?3:slot.active?2:1);
+  setBorderColorIfChanged(bay.root, slotBorderInk(slot.active&&!slot.empty));
+  setBorderWidthIfChanged(bay.root, slot.active?2:1);
   applyColorSwatch(bay.swatch, &bay.swatchFill, &bay.frost, &bay.highlight, &bay.overlay, &bay.paint,
                    bay.swatchSig, slot.colors, slot.colorCount, slot.colorStyle, slot.finish,
                    slot.sparkle, slot.fiber, color, false);
@@ -2135,8 +2128,8 @@ void refreshAdaptiveBay(int index) {
   const bool reported=slot.unassigned&&(slot.colorName.length()||slot.material.length());
   const bool quiet=slot.empty;
   setAdaptiveGlass(b,active);
-  setBorderColorIfChanged(b.root,spoolBorderColor(slot));
-  setBorderWidthIfChanged(b.root,slotHasAlert(slot.label)?3:2);
+  setBorderColorIfChanged(b.root,slotBorderInk(active));
+  setBorderWidthIfChanged(b.root,2);
   const String label=bayLabelFor(unit,slot,ref.index);
   setLabelIfChanged(b.slot,label);
   setAdaptiveSlotBadgeWidth(b,label.length());

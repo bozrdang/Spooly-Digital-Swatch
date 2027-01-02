@@ -57,7 +57,7 @@ struct Demo {
       lv_label_set_text(b.slot,num);setAdaptiveSlotBadgeWidth(b,strlen(num));
       setBrandHidden(b.statusBadge,!printing);
       setAdaptiveGlass(b,printing);
-      lv_obj_set_style_border_color(b.root,lv_color_hex(printing?COL_ORANGE:COL_BORDER),0);
+      lv_obj_set_style_border_color(b.root,lv_color_hex(slotBorderInk(printing)),0);
       setAdaptiveText(b,assigned?s.material:"Unassigned",s.color,!assigned);
       setAdaptiveBrand(b,s.brand);
       const int percent=assigned?(s.grams+5)/10:-1;

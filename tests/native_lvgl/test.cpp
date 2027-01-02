@@ -373,6 +373,13 @@ int main(){
         auto &sample=demo_scenes::sampleFor(sc,n);
         assert(b.quiet==(sample.grams<0));
         assert(!lv_obj_has_flag(b.statusBadge,LV_OBJ_FLAG_HIDDEN)==(sample.grams>=0&&n==sc.active));
+        const bool printing=sample.grams>=0&&n==sc.active;
+        assert(lv_obj_get_style_border_color(b.root,0).full==lv_color_hex(printing?COL_ORANGE:COL_BORDER).full);
+        assert(lv_obj_get_style_border_width(b.root,0)==2);
+        const int pct=sample.grams>=0?(sample.grams+5)/10:-1;
+        const auto amountColor=lv_color_hex(pct<0?COL_EMPTY_LABEL:pct<15?COL_DANGER:pct<30?COL_WARN:COL_TEXT);
+        assert(lv_obj_get_style_text_color(b.weight,0).full==amountColor.full);
+        assert(lv_obj_get_style_text_color(b.pct,0).full==amountColor.full);
         auto rect=adaptive_layout::bounds(sc.count,j,W-8,H-58);
         assert(lv_obj_get_height(b.swatch)==(rect.h+2)/4);
         lv_area_t a,name,color,weight,sw;

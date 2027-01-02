@@ -64,9 +64,4 @@ template<class Alert,class Text> bool hasSlotAlert(const Alert *items,int count,
   for(int i=0;i<count;i++)if(items[i].slotLabel.length()&&items[i].slotLabel==label)return true;
   return false;  // Never guess a slot from human-readable alert titles.
 }
-template<class Alert,class Text>
-uint32_t borderColor(const Alert *items,int count,const Text &label,bool active,
-                     uint32_t normal,uint32_t printing,uint32_t red) {
-  return hasSlotAlert(items,count,label)?red:(active?printing:normal);
-}
 }
