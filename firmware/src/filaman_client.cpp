@@ -347,7 +347,7 @@ FmResult directGet(DirectHttpSession& session,const String& path,const String& k
       if(path.startsWith("/printers")) {
         for(const char *k:{"printer_id","name","model","state","printing","progress_percent","remaining_minutes","layer","total_layers","live_at","active_spool","units"}) f[k]=true;
       } else if(path.startsWith("/slots")) {
-        for(const char *k:{"printer","slot","spool","slot_id"}) f[k]=true;
+        spooly::slotFilter(f);
       } else if(path=="/locations") {
         for(const char *k:{"id","name","places","is_default"}) f[k]=true;
       } else {

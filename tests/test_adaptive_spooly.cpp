@@ -76,5 +76,39 @@ int main() {
    assert(other["title"]=="Low filament: T1" && other["severity"]=="warn");
    assert(other["slot_label"]=="T1" && other["instance"]=="xyz");
  }
- std::cout<<"Adaptive geometry, Spooly mapping and H3C alert labels passed\n";
+ // Updated /slots metadata: inventory association and physical report
+ // are distinct. Verify all new states and older servers.
+ deserializeJson(s,R"([
+   {"printer":"Harvey","slot":"33-1","spool":null,"slot_id":"a","loaded":true,"reported":{"material":"PLA Carbon Fiber","color_hex":"#DD3528"}},
+   {"printer":"Harvey","slot":"33-2","spool":{"id":"abc","title":"Iron Gray","material":"PLA Metal"},"slot_id":"b","loaded":true,"reported":{"material":"PETG","color_hex":"#222222"}},
+   {"printer":"Harvey","slot":"33-3","spool":null,"loaded":false,"reported":{"material":"STALE","color_hex":"#FFFFFF"}},
+   {"printer":"Harvey","slot":"33-4","spool":null,"loaded":null,"reported":null},
+   {"printer":"Harvey","slot":"33-5","spool":null,"loaded":true,"reported":null},
+   {"printer":"Harvey","slot":"33-6","spool":null,"loaded":null,"reported":{"color_hex":"#000000"}},
+   {"printer":"Harvey","slot":"33-7","spool":null,"loaded":true,"reported":{"material":"PETG","color_hex":"invalid"}},
+   {"printer":"Harvey","slot":"33-8","spool":null},
+   {"printer":"Harvey","slot":"33-9","spool":null,"reported":{"material":"  TPU  "}}
+ ])");
+ ArduinoJson::JsonDocument raw,filter,filtered;
+ raw["items"].set(s.as<ArduinoJson::JsonArrayConst>());
+ spooly::slotFilter(filter["items"][0].to<ArduinoJson::JsonObject>());
+ std::string wire; serializeJson(raw,wire);
+ assert(!deserializeJson(filtered,wire,ArduinoJson::DeserializationOption::Filter(filter)));
+ assert(spooly::map(p.as<ArduinoJson::JsonArrayConst>(),filtered["items"].as<ArduinoJson::JsonArrayConst>(),i.as<ArduinoJson::JsonArrayConst>(),out));
+ auto at=[&](int n){return out["printers"][0]["ams"][(n-1)/4]["slots"][(n-1)%4].as<ArduinoJson::JsonObjectConst>();};
+ assert(at(1)["empty"]==true && at(1)["unassigned"]==true && at(1)["reported_filament"]==true);
+ assert(at(1)["material"]=="PLA Carbon Fiber" && at(1)["colors"][0]=="#DD3528");
+ assert(at(1)["spooly_slot_id"]=="a" && at(1)["spooly_spool_id"].isNull() && at(1)["active"]==false);
+ assert(at(1)["manufacturer"].isNull() && at(1)["remaining_grams"].isNull() && at(1)["remaining_percent"].isNull());
+ assert(at(2)["empty"]==false && at(2)["active"]==true && at(2)["material"]=="PLA Metal");
+ assert(at(2)["colors"][0]=="#123456" && at(2)["spooly_spool_id"]=="abc");
+ assert(at(3)["empty"]==true && at(3)["unassigned"]==false && at(3)["material"].isNull() && at(3)["color"].isNull());
+ assert(at(4)["unassigned"]==true && at(4)["reported_filament"].isNull());
+ assert(at(5)["reported_filament"]==true && at(5)["color"].isNull() && at(5)["material"].isNull());
+ assert(at(6)["reported_filament"]==true && at(6)["color"]=="#000000");
+ assert(at(7)["reported_filament"]==true && at(7)["material"]=="PETG" && at(7)["color"].isNull() && at(7)["colors"].size()==0);
+ assert(at(8)["unassigned"]==true && at(8)["reported_filament"].isNull());
+ assert(at(9)["reported_filament"]==true && at(9)["material"]=="TPU" && at(9)["color"].isNull());
+ assert(out["printers"][0]["alerts"].size()==1); // only the assigned low spool
+ std::cout<<"Adaptive geometry, enhanced Spooly slot metadata, old API fallback and H3C alert labels passed\n";
 }

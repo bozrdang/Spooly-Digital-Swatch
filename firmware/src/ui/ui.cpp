@@ -1991,19 +1991,25 @@ void refreshOverviewBayContent(OverviewBay &bay, const OverviewSlot &slot,
     setBgColorIfChanged(bay.root, COL_AMS_CARD);
     setBorderColorIfChanged(bay.root, COL_DIM);
     setBorderWidthIfChanged(bay.root, 1);
+    const bool reported=slot.unassigned&&slot.reportedFilament;
+    const bool reportedColor=reported&&slot.colorCount>0;
     applyColorSwatch(bay.swatch, &bay.swatchFill, &bay.frost, &bay.highlight, &bay.overlay,
-                     &bay.paint, bay.swatchSig, nullptr, 0, SwatchStyle::Flat, SwatchFinish::None,
-                     SwatchSparkle::None, SwatchFiber::None, COL_AMS_SOFT, true);
+                     &bay.paint, bay.swatchSig, reportedColor?slot.colors:nullptr,
+                     reportedColor?slot.colorCount:0, reportedColor?slot.colorStyle:SwatchStyle::Flat,
+                     SwatchFinish::None, SwatchSparkle::None, SwatchFiber::None,
+                     reportedColor?slot.colors[0]:COL_AMS_SOFT, !reportedColor);
     setTextColorIfChanged(bay.bayLabel, COL_MUTED);
     if (bay.bayLabel) {
       lv_obj_move_foreground(bay.bayLabel);
     }
-    setLabelIfChanged(bay.material, String("Empty"));
+    setLabelIfChanged(bay.material, reported ? (slot.material.length()?slot.material:String("Filament")) :
+                      String(slot.unassigned?"Unassigned":"Empty"));
     setTextColorIfChanged(bay.material, COL_MUTED);
     if (bay.material) {
       lv_obj_move_foreground(bay.material);
     }
-    setHiddenIfChanged(bay.desc, true);
+    setHiddenIfChanged(bay.desc, !reported);
+    if(reported)setLabelIfChanged(bay.desc, String("Unassigned"));
     setHiddenIfChanged(bay.remainingRow, true);
     return;
   }
@@ -2125,8 +2131,10 @@ void refreshAdaptiveBay(int index) {
   const auto &slot=unit.slots[ref.index];
   auto &b=adaptiveBays[index];
   const bool active=slot.active&&!slot.empty;
-  const bool reported=slot.unassigned&&(slot.colorName.length()||slot.material.length());
-  const bool quiet=slot.empty;
+  const bool reported=slot.empty&&slot.unassigned&&slot.reportedFilament;
+  // A printer-reported color is real even without a Spooly inventory ID.
+  // Keep material-only/unknown-color slots muted rather than painting a fake swatch.
+  const bool quiet=slot.empty&&!(reported&&slot.colorCount>0);
   setAdaptiveGlass(b,active);
   setBorderColorIfChanged(b.root,slotBorderInk(active));
   setBorderWidthIfChanged(b.root,2);

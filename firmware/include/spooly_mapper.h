@@ -14,6 +14,12 @@ namespace spooly {
 using namespace ArduinoJson;
 inline const char* str(JsonVariantConst v) { return v.is<const char*>() ? v.as<const char*>() : ""; }
 inline std::string text(JsonVariantConst v) { return str(v); }
+// Keep the reported fields through the client's bounded JSON filter.
+inline void slotFilter(JsonObject f) {
+  for(const char *k:{"printer","slot","spool","slot_id","loaded"}) f[k]=true;
+  f["reported"]["material"]=true;
+  f["reported"]["color_hex"]=true;
+}
 inline bool number(JsonVariantConst v) { return !v.isNull() && v.is<double>(); }
 inline bool sameId(JsonVariantConst a, JsonVariantConst b) {
   const std::string id = text(a["id"]);
@@ -176,7 +182,27 @@ inline bool map(JsonArrayConst printers,JsonArrayConst slotItems,JsonArrayConst 
       // null can mean empty OR filament that is not assigned in Spooly.
       s["empty"]=ref.isNull();
       s["active"]=printing && activeMatches==1 && sameId(p["active_spool"],ref);
-      if(ref.isNull()) { s["unassigned"]=true; continue; }
+      if(ref.isNull()) {
+        // Spooly /slots now distinguishes physically empty bays from spools
+        // that are loaded but not linked to inventory. Never guess assignment,
+        // remaining weight, manufacturer, or active spool from a report.
+        const auto loaded=r.item["loaded"];
+        const bool explicitlyEmpty=loaded.is<bool>()&&!loaded.as<bool>();
+        s["unassigned"]=!explicitlyEmpty;
+        if(!explicitlyEmpty) {
+          auto report=r.item["reported"].as<JsonObjectConst>();
+          std::string material=trim(text(report["material"]));
+          const auto color=text(report["color_hex"]);
+          if(!color.empty()) copyColors(s,color);
+          const bool hasColor=!s["color"].isNull();
+          const bool detected=loaded.is<bool>()&&loaded.as<bool>();
+          if(detected||!material.empty()||hasColor) {
+            s["reported_filament"]=true;
+            if(!material.empty()) s["material"]=material;
+          }
+        }
+        continue;
+      }
       auto detail=findSpool(inv,ref);
       s["color_name"]=best(detail,ref,"color_name");
       if(text(s["color_name"]).empty()) s["color_name"]=best(detail,ref,"title");

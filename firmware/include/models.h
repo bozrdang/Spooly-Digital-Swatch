@@ -143,6 +143,7 @@ struct OverviewSlot {
   int slot = 0;
   bool empty = true;
   bool unassigned = false;
+  bool reportedFilament = false;  // physical spool report, not an inventory assignment
   bool active = false;
   bool rfid = false;
   bool drying = false;

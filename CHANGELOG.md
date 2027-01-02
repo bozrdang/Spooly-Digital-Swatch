@@ -1,6 +1,11 @@
 # Changelog
 
-All versions below use the `0.24.1-ha.N` version series. **Current release: v0.24.1-ha.45 for Waveshare 7B.** Historical entries describe the firmware at the time of each change, not current installation guidance or guarantees about current behavior. Older published releases remain available; the previous Markdown notes remain available in Git history. For current installation and updates see [INSTALLATION.md](INSTALLATION.md).
+All versions below use the `0.24.1-ha.N` version series. **Current release: v0.24.1-ha.46 for Waveshare 7B.** Historical entries describe the firmware at the time of each change, not current installation guidance or guarantees about current behavior. Older published releases remain available; the previous Markdown notes remain available in Git history. For current installation and updates see [INSTALLATION.md](INSTALLATION.md).
+
+## Changes in ha.46 (printer-reported unassigned filament)
+- Use the enhanced [Spooly slots API](https://spooly.eu/en/docs/api/slots.md) `loaded` and `reported` fields in Spooly Direct. Loaded, unassigned slots show printer-reported material and color swatches with a muted Unassigned label, without fictitious inventory quantities, manufacturer or color names. Explicitly unloaded, unassigned slots show Empty; absent data retains the old Unassigned fallback.
+- Assigned inventory and existing assignment/NFC flows remain unchanged. Keep ha.45's normal and printing-only slot borders, salmon critical quantity text, and header alert acknowledgment.
+- Enhanced API mapper/filter fixtures, alert acknowledgment, native LVGL adaptive layout and menu tests passed; 7B build and factory-image merge succeeded. Live API behavior on physical hardware still needs verification.
 
 ## Changes in ha.45 (simplified slot alerts)
 - Restore the original critical grams and percentage text color (`#F9A298`, salmon) across live cards and demo mode; preserve amber warnings, normal text, and thresholds.

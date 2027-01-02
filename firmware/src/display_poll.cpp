@@ -400,10 +400,14 @@ bool applySnapshot(JsonDocument &doc) {
         os.slot = slotIndex;
         os.empty = empty;
         os.unassigned = jsonBool(s["unassigned"], false);
+        os.reportedFilament = empty && os.unassigned && jsonBool(s["reported_filament"], false);
         os.active = active && !empty;
         os.rfid = jsonBool(s["rfid"], false);
         os.color = color;
-        if (empty) {
+        // Only mapper-validated color data may paint unassigned cards; the
+        // generic #202020 fallback must not masquerade as a reported color.
+        const bool reportedColor=os.reportedFilament && s["colors"].is<JsonArray>() && s["colors"].size()>0;
+        if (empty && !reportedColor) {
           os.colorCount = 0;
           os.colorStyle = SwatchStyle::Flat;
           os.finish = SwatchFinish::None;
